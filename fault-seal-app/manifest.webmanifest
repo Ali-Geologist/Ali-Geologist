@@ -1,0 +1,16 @@
+{
+  "name": "FaultSeal Pro – Fault Seal Analysis",
+  "short_name": "FaultSeal",
+  "description": "Shale Gouge Ratio triangle diagrams, cross-fault pressure and hydrocarbon column height.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f5f9",
+  "theme_color": "#14366b",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

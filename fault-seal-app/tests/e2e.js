@@ -1,0 +1,101 @@
+// End-to-end smoke test (Playwright + Chromium).
+//   python3 -m http.server 8765 &   then   node tests/e2e.js [outDir]
+const { chromium } = require('playwright');
+const path = require('path');
+const out = process.argv[2] || path.join(__dirname, 'screens');
+require('fs').mkdirSync(out, { recursive: true });
+const URL = 'http://localhost:8765/index.html';
+
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => m.type() === 'error' && errors.push('console: ' + m.text()));
+  await page.goto(URL);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.click('#btnDemo');
+  await page.waitForSelector('#kpis .kpi');
+  const kpis = await page.$$eval('#kpis .kpi', els => els.map(e => e.innerText.replace(/\n/g, ' | ')));
+  console.log('KPIs:\n  ' + kpis.join('\n  '));
+  await page.screenshot({ path: path.join(out, '1-dashboard.png'), fullPage: true });
+
+  for (const [tab, file] of [['tri', '2-triangle'], ['fault', '3-dp-hcch'], ['sens', '4-sensitivity'], ['log', '5-welllog']]) {
+    await page.click(`.tab[data-tab="${tab}"]`);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(out, file + '.png'), fullPage: true });
+  }
+  // hover tooltip on triangle
+  await page.click('.tab[data-tab="tri"]');
+  const box = await page.locator('#cTri').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.45);
+  console.log('Tooltip visible:', await page.isVisible('#tooltip'));
+  // palette change
+  for (const pal of ['leakseal', 'classes', 'cividis']) {
+    await page.selectOption('#palette', pal);
+    await page.waitForTimeout(100);
+  }
+  await page.selectOption('#palette', 'leakseal');
+  await page.check('#ssOnly');
+  await page.screenshot({ path: path.join(out, '2b-triangle-leakseal.png'), fullPage: true });
+  await page.uncheck('#ssOnly');
+  await page.selectOption('#palette', 'viridis');
+
+  // report
+  await page.click('.tab[data-tab="report"]');
+  await page.fill('#notes', 'Demo run – synthetic data.');
+  await page.click('#btnReport');
+  await page.waitForTimeout(500);
+  const frame = page.frameLocator('#reportFrame');
+  const nImg = await frame.locator('img').count();
+  const h2 = await frame.locator('h2').allInnerTexts();
+  console.log('Report figures:', nImg, '| sections:', h2.join(' / '));
+  const reportHTML = await page.evaluate(() => document.getElementById('reportFrame').srcdoc);
+  require('fs').writeFileSync(path.join(out, 'demo_report.html'), reportHTML);
+  const rp = await browser.newPage();
+  await rp.setContent(reportHTML);
+  await rp.pdf({ path: path.join(out, 'demo_report.pdf'), format: 'A4', printBackground: true });
+  await rp.close();
+
+  // units switch to ft/psi
+  await page.selectOption('#depthUnit', 'ft');
+  await page.waitForTimeout(300);
+  await page.click('.tab[data-tab="dash"]');
+  console.log('ft KPI:', await page.locator('#kpis .kpi').nth(3).innerText());
+  await page.selectOption('#depthUnit', 'm');
+
+  // LAS upload
+  await page.setInputFiles('#fileWell', path.join(__dirname, '..', 'data', 'demo_well.las'));
+  await page.waitForTimeout(600);
+  console.log('Well status after LAS:', await page.innerText('#wellStatus'));
+
+  // no contact case
+  await page.uncheck('#hasContact');
+  await page.click('#btnRun');
+  await page.waitForTimeout(300);
+  console.log('No-contact KPI:', await page.locator('#kpis .kpi').nth(3).innerText().then(s => s.replace(/\n/g, ' | ')));
+
+  // mobile layout
+  const ctx = await browser.newContext({ ...require('playwright').devices['Pixel 7'] });
+  const m = await ctx.newPage();
+  m.on('pageerror', e => errors.push('mobile pageerror: ' + e.message));
+  await m.goto(URL + '?demo');
+  await m.waitForSelector('#kpis .kpi');
+  await m.screenshot({ path: path.join(out, '6-mobile-dashboard.png'), fullPage: false });
+  await m.click('.tab[data-tab="tri"]'); await m.waitForTimeout(250);
+  await m.screenshot({ path: path.join(out, '7-mobile-triangle.png') });
+  await m.click('#btnMenu'); await m.waitForTimeout(300);
+  await m.screenshot({ path: path.join(out, '8-mobile-inputs.png') });
+  const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  console.log('Mobile horizontal overflow:', overflow);
+
+  // dark mode
+  await page.click('#btnTheme');
+  await page.click('.tab[data-tab="tri"]'); await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(out, '9-dark-triangle.png') });
+
+  console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'No JS errors.');
+  await browser.close();
+  process.exit(errors.length ? 1 : 0);
+})();

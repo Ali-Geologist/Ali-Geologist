@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#14366b" />
+  <meta name="description" content="Fault seal analysis: Shale Gouge Ratio triangle diagrams, cross-fault pressure and hydrocarbon column height." />
+  <title>FaultSeal Pro</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn only-mobile" id="btnMenu" aria-label="Open inputs">☰</button>
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="30" height="30" />
+      <div>
+        <div class="brand-name">FaultSeal Pro</div>
+        <div class="brand-sub">SGR · ΔP · Column height</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn ghost" id="btnDemo" title="Load the synthetic demo well">⚡ Demo data</button>
+      <button class="btn ghost hide-sm" id="btnSaveProject" title="Save project file (.json)">💾 Save</button>
+      <label class="btn ghost hide-sm" title="Open a saved project (.json)">📂 Open<input type="file" id="fileProject" accept=".json,application/json" hidden /></label>
+      <button class="icon-btn" id="btnTheme" aria-label="Toggle dark mode" title="Light / dark">◐</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- ======================= INPUT PANEL ======================= -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head only-mobile">
+        <b>Inputs</b><button class="icon-btn" id="btnCloseMenu" aria-label="Close">✕</button>
+      </div>
+
+      <details class="card" open>
+        <summary><span class="step">1</span>Project</summary>
+        <div class="grid2">
+          <label>Company<input id="company" value="El Wastani Petroleum Company" /></label>
+          <label>Field / Area<input id="field" placeholder="e.g. Wastani field" /></label>
+          <label>Well<input id="wellName" placeholder="Well name" /></label>
+          <label>Fault<input id="faultName" placeholder="Fault name" /></label>
+          <label class="span2">Analyst<input id="analyst" placeholder="Your name" /></label>
+          <label class="span2">Units
+            <select id="depthUnit"><option value="m">Metres / bar</option><option value="ft">Feet / psi</option></select>
+          </label>
+        </div>
+      </details>
+
+      <details class="card" open>
+        <summary><span class="step">2</span>Well data (Depth, GR)</summary>
+        <div class="drop" id="dropWell">
+          <p><b>Drop LAS / CSV here</b> or</p>
+          <label class="btn small">Browse…<input type="file" id="fileWell" accept=".las,.csv,.txt,.dat" hidden /></label>
+          <p class="hint">Needs a depth column (DEPT/DEPTH/MD/TVD) and a gamma-ray column (GR).</p>
+        </div>
+        <label>File depth unit
+          <select id="fileUnit"><option value="m">metres</option><option value="ft">feet</option></select>
+        </label>
+        <div class="status-line" id="wellStatus">No well loaded.</div>
+      </details>
+
+      <details class="card" open>
+        <summary><span class="step">3</span>Formation tops</summary>
+        <table class="tops" id="topsTable"><thead><tr><th>Formation</th><th>Top (<span class="uD">m</span>)</th><th></th></tr></thead><tbody></tbody></table>
+        <div class="row-btns">
+          <button class="btn small" id="btnAddTop">+ Add top</button>
+          <label class="btn small ghost">Import CSV<input type="file" id="fileTops" accept=".csv,.txt" hidden /></label>
+        </div>
+        <label>Target reservoir
+          <select id="targetZone"><option value="">Auto-select</option></select>
+        </label>
+      </details>
+
+      <details class="card" open>
+        <summary><span class="step">4</span>Fault &amp; fluids</summary>
+        <div class="grid2">
+          <label>Fault throw (<span class="uD">m</span>)<input id="throw" type="number" step="any" min="0" value="60" /></label>
+          <label>Triangle max throw (<span class="uD">m</span>)<input id="maxThrow" type="number" step="any" min="0" placeholder="auto (2×)" /></label>
+          <label>Hydrocarbon
+            <select id="hcType"><option value="gas">Gas</option><option value="oil">Oil</option><option value="custom">Custom</option></select>
+          </label>
+          <label>ρ hydrocarbon (g/cc)<input id="rhoHC" type="number" step="0.01" value="0.23" /></label>
+          <label>ρ water (g/cc)<input id="rhoW" type="number" step="0.01" value="1.05" /></label>
+          <label>Aquifer ΔP offset (<span class="uP">bar</span>)<input id="pOffset" type="number" step="any" value="0" title="Extra pressure difference between footwall and hanging-wall aquifers (0 = common aquifer)" /></label>
+          <label class="span2 check"><input type="checkbox" id="hasContact" checked /> I have a water contact (GWC / OWC / FWL)</label>
+          <label class="span2" id="contactWrap">Contact depth (<span class="uD">m</span>)<input id="contact" type="number" step="any" value="2232" /></label>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><span class="step">5</span>Petrophysics (Vshale)</summary>
+        <div class="grid2">
+          <label>GR clean (API)<input id="grClean" type="number" step="any" placeholder="auto P5" /></label>
+          <label>GR shale (API)<input id="grShale" type="number" step="any" placeholder="auto P95" /></label>
+          <label class="span2">Vsh method
+            <select id="vshMethod">
+              <option value="linear">Linear (IGR)</option>
+              <option value="larionovTertiary">Larionov – Tertiary rocks</option>
+              <option value="larionovOlder">Larionov – older rocks</option>
+              <option value="clavier">Clavier</option>
+              <option value="stieber">Stieber</option>
+            </select>
+          </label>
+          <label>Sand cut-off (Vsh &lt;)<input id="vshCutoff" type="number" step="0.01" min="0" max="1" value="0.40" /></label>
+          <label>Sample step (<span class="uD">m</span>)<input id="step" type="number" step="any" min="0.05" value="0.5" /></label>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><span class="step">6</span>Seal calibration</summary>
+        <p class="hint">log₁₀ AFPD (bar) = SGR / a − C &nbsp;(Yielding 2002; Bretan et al. 2003)</p>
+        <div class="grid2">
+          <label>Burial depth for C
+            <select id="burialMode"><option value="auto">Present depth</option><option value="fixed">Max burial depth</option></select>
+          </label>
+          <label>Max burial (<span class="uD">m</span>)<input id="burialDepth" type="number" step="any" placeholder="—" /></label>
+          <label>a<input id="calibA" type="number" step="any" value="27" /></label>
+          <label>C override<input id="calibC" type="number" step="any" placeholder="auto 0.5/0.25/0" /></label>
+          <label>Leak if SGR &lt; (%)<input id="sgrLeak" type="number" step="any" value="20" /></label>
+          <label>Good seal SGR ≥ (%)<input id="sgrGood" type="number" step="any" value="40" /></label>
+        </div>
+      </details>
+
+      <button class="btn primary block" id="btnRun">▶ Run fault seal analysis</button>
+      <p class="hint center" id="runMsg"></p>
+    </aside>
+
+    <!-- ======================= RESULTS ======================= -->
+    <main class="main">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="dash">Dashboard</button>
+        <button class="tab" data-tab="tri">Triangle plot</button>
+        <button class="tab" data-tab="fault">ΔP &amp; HCCH</button>
+        <button class="tab" data-tab="sens">Throw sensitivity</button>
+        <button class="tab" data-tab="log">Well log</button>
+        <button class="tab" data-tab="report">Report</button>
+      </nav>
+
+      <section class="empty" id="emptyState">
+        <img src="icons/icon.svg" alt="" width="72" height="72" />
+        <h2>Fault seal analysis in three steps</h2>
+        <ol>
+          <li>Load a well (LAS / CSV with Depth &amp; GR) – or press <b>⚡ Demo data</b>.</li>
+          <li>Enter formation tops, fault throw, fluids and (optionally) the water contact.</li>
+          <li>Press <b>Run</b>. Explore the triangle plot, ΔP and column height, then build the report.</li>
+        </ol>
+        <button class="btn primary" id="btnDemo2">⚡ Try it with demo data</button>
+      </section>
+
+      <section class="panel" data-panel="dash" hidden>
+        <div class="kpis" id="kpis"></div>
+        <div class="verdict" id="verdict"></div>
+        <div class="two-col">
+          <div class="box">
+            <h3>Juxtaposition at the fault (target reservoir)</h3>
+            <div id="juxtBars"></div>
+          </div>
+          <div class="box">
+            <h3>SGR classes along the whole fault strip</h3>
+            <div id="classBars"></div>
+          </div>
+        </div>
+        <div class="box">
+          <h3>Results by formation <span class="hint">(each zone screened as a potential reservoir; ★ = target)</span></h3>
+          <div class="table-wrap"><table class="results" id="zoneTable"></table></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="tri" hidden>
+        <div class="toolbar">
+          <label>Colour palette
+            <select id="palette"></select>
+          </label>
+          <label class="check"><input type="checkbox" id="palReverse" /> Reverse</label>
+          <label>SGR min %<input id="sgrMin" type="number" value="0" step="5" class="narrow" /></label>
+          <label>SGR max %<input id="sgrMax" type="number" value="80" step="5" class="narrow" /></label>
+          <label class="check"><input type="checkbox" id="ssOnly" /> Sand–sand only</label>
+          <div class="swatch" id="palSwatch" aria-hidden="true"></div>
+          <button class="btn small ghost" data-png="cTri">⤓ PNG</button>
+        </div>
+        <div class="canvas-box tall"><canvas id="cTri"></canvas></div>
+        <p class="hint">Each pixel is a point on the fault: its footwall depth (y) and the throw (x). The colour is the Shale Gouge Ratio of the beds that have slipped past it. Solid lines = footwall tops, dashed = the same tops in the hanging wall. The black vertical line is the current throw; hover or tap for values.</p>
+      </section>
+
+      <section class="panel" data-panel="fault" hidden>
+        <div class="three-col">
+          <div class="canvas-box"><canvas id="cSGR"></canvas><button class="btn small ghost png" data-png="cSGR">⤓</button></div>
+          <div class="canvas-box"><canvas id="cDP"></canvas><button class="btn small ghost png" data-png="cDP">⤓</button></div>
+          <div class="canvas-box"><canvas id="cHC"></canvas><button class="btn small ghost png" data-png="cHC">⤓</button></div>
+        </div>
+        <div class="box" id="faultExplain"></div>
+      </section>
+
+      <section class="panel" data-panel="sens" hidden>
+        <div class="two-col">
+          <div class="canvas-box"><canvas id="cSensH"></canvas><button class="btn small ghost png" data-png="cSensH">⤓</button></div>
+          <div class="canvas-box"><canvas id="cSensS"></canvas><button class="btn small ghost png" data-png="cSensS">⤓</button></div>
+        </div>
+        <p class="hint">How the predicted column height and the weakest sand-on-sand SGR of the target reservoir change if the fault throw is different (e.g. along strike toward the fault tips).</p>
+      </section>
+
+      <section class="panel" data-panel="log" hidden>
+        <div class="canvas-box tall narrow-box"><canvas id="cLog"></canvas><button class="btn small ghost png" data-png="cLog">⤓</button></div>
+      </section>
+
+      <section class="panel" data-panel="report" hidden>
+        <div class="toolbar">
+          <button class="btn primary small" id="btnReport">↻ Build report</button>
+          <button class="btn small" id="btnPrint">🖨 Print / Save PDF</button>
+          <button class="btn small ghost" id="btnDlReport">⤓ Download HTML</button>
+        </div>
+        <label class="notes">Geologist's notes (added to the report)
+          <textarea id="notes" rows="3" placeholder="e.g. Fault plane mapped on 3D seismic; throw from well correlation; pressure data from MDT…"></textarea>
+        </label>
+        <iframe id="reportFrame" title="Fault seal report preview"></iframe>
+      </section>
+    </main>
+  </div>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/fsa-core.js"></script>
+  <script src="js/plots.js"></script>
+  <script src="js/figures.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

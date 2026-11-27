@@ -1,0 +1,540 @@
+/*
+ * FaultSeal Pro – calculation engine (pure JavaScript, no DOM).
+ *
+ * Works in the browser (window.FSA) and in Node (require) so it can be unit
+ * tested and later reused unchanged inside a mobile (Capacitor / React Native
+ * WebView) shell.
+ *
+ * Methods
+ * -------
+ *  Vshale from GR  : linear IGR, Larionov (Tertiary & older rocks), Clavier, Stieber
+ *  Shale Gouge Ratio (Yielding et al. 1997; Yielding 2002):
+ *        SGR = Σ(Vsh_i · Δz_i) / Throw × 100 %
+ *     i.e. the average shale fraction of the beds that have slipped past a
+ *     point on the fault plane.
+ *  Fault-rock threshold capillary pressure (Yielding 2002; Bretan, Yielding &
+ *  Jones 2003 calibration of the Yielding SGR method):
+ *        log10(AFPD [bar]) = SGR / a − C        (a = 27)
+ *        C = 0.50  (max burial < 3.0 km)
+ *            0.25  (3.0 – 3.5 km)
+ *            0.00  (> 3.5 km)
+ *  Buoyancy pressure / cross-fault ΔP at height h above the free-water level:
+ *        ΔP = (ρw − ρhc) · g · h  (+ optional aquifer pressure offset)
+ *  Hydrocarbon column height the fault can hold at a point:
+ *        HCCH = AFPD / ((ρw − ρhc) · g)
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FSA = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const G = 9.80665;          // m/s²
+  const FT = 0.3048;          // m per ft
+  const PSI_PER_BAR = 14.5038;
+  const NULLS = [-999.25, -999, -9999, -99999];
+
+  /* ------------------------------------------------------------------ */
+  /* Parsing                                                             */
+  /* ------------------------------------------------------------------ */
+
+  function splitLine(line) {
+    const l = line.trim();
+    if (l.includes(',')) return l.split(',').map(s => s.trim());
+    if (l.includes(';')) return l.split(';').map(s => s.trim());
+    if (l.includes('\t')) return l.split('\t').map(s => s.trim());
+    return l.split(/\s+/);
+  }
+
+  function isNum(s) { return s !== '' && s != null && isFinite(Number(s)); }
+
+  /** Parse delimited text (comma, semicolon, tab or whitespace). */
+  function parseDelimited(text) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l));
+    if (!lines.length) return { headers: [], rows: [] };
+    const first = splitLine(lines[0]);
+    const hasHeader = first.some(c => !isNum(c));
+    const headers = hasHeader ? first.map(h => h.replace(/^"|"$/g, '')) : first.map((_, i) => 'COL' + (i + 1));
+    const rows = (hasHeader ? lines.slice(1) : lines).map(splitLine);
+    return { headers, rows };
+  }
+
+  /** Minimal LAS 2.0 reader: returns curve mnemonics and data columns. */
+  function parseLAS(text) {
+    const lines = text.split(/\r?\n/);
+    let section = '';
+    const mnems = [];
+    const data = [];
+    let nullValue = -999.25;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      if (line.startsWith('~')) { section = line[1].toUpperCase(); continue; }
+      if (section === 'W' && /^NULL\s*\./i.test(line)) {
+        const m = line.match(/^NULL\s*\.\S*\s+([-\d.eE+]+)/i);
+        if (m) nullValue = Number(m[1]);
+      } else if (section === 'C') {
+        const m = line.match(/^([^.\s]+)\s*\./);
+        if (m) mnems.push(m[1].toUpperCase());
+      } else if (section === 'A') {
+        data.push(...line.split(/\s+/).map(Number));
+      }
+    }
+    const n = mnems.length;
+    const curves = {};
+    mnems.forEach(m => (curves[m] = []));
+    for (let i = 0; i + n <= data.length; i += n) {
+      for (let j = 0; j < n; j++) curves[mnems[j]].push(data[i + j]);
+    }
+    return { mnemonics: mnems, curves, nullValue };
+  }
+
+  const DEPTH_KEYS = ['DEPT', 'DEPTH', 'MD', 'TVD', 'TVDSS', 'Z', 'DEPTH_M', 'DEPTH_FT'];
+  const GR_KEYS = ['GR', 'GAMMA', 'GAMMARAY', 'GAMMA_RAY', 'SGR', 'CGR', 'GRC', 'GR_EDTC', 'HGR'];
+
+  function pickKey(keys, wanted, fallbackIdx) {
+    const up = keys.map(k => k.toUpperCase().replace(/[\s()[\]]/g, ''));
+    for (const w of wanted) {
+      const i = up.findIndex(k => k === w || k.startsWith(w + '_') || k.startsWith(w + '.'));
+      if (i >= 0) return i;
+    }
+    for (const w of wanted) {
+      const i = up.findIndex(k => k.includes(w));
+      if (i >= 0) return i;
+    }
+    return fallbackIdx;
+  }
+
+  function isNull(v, nullValue) {
+    return !isFinite(v) || v === nullValue || NULLS.includes(v);
+  }
+
+  /**
+   * Parse a well file (LAS or CSV/TXT) into {depth[], gr[], source}.
+   * Rows with null values are dropped; result sorted by depth.
+   */
+  function parseWellData(text, filename) {
+    let depth = [], gr = [], nullValue = -999.25, format;
+    const looksLAS = /~A/i.test(text) && /~C/i.test(text);
+    if (looksLAS || /\.las$/i.test(filename || '')) {
+      const las = parseLAS(text);
+      nullValue = las.nullValue;
+      const di = pickKey(las.mnemonics, DEPTH_KEYS, 0);
+      const gi = pickKey(las.mnemonics, GR_KEYS, 1);
+      depth = las.curves[las.mnemonics[di]] || [];
+      gr = las.curves[las.mnemonics[gi]] || [];
+      format = 'LAS (' + las.mnemonics[di] + ', ' + las.mnemonics[gi] + ')';
+    } else {
+      const { headers, rows } = parseDelimited(text);
+      const di = pickKey(headers, DEPTH_KEYS, 0);
+      const gi = pickKey(headers, GR_KEYS, 1);
+      depth = rows.map(r => Number(r[di]));
+      gr = rows.map(r => Number(r[gi]));
+      format = 'CSV (' + headers[di] + ', ' + headers[gi] + ')';
+    }
+    const pairs = [];
+    for (let i = 0; i < depth.length; i++) {
+      if (!isNull(depth[i], nullValue) && !isNull(gr[i], nullValue)) pairs.push([depth[i], gr[i]]);
+    }
+    pairs.sort((a, b) => a[0] - b[0]);
+    if (pairs.length < 10) throw new Error('Could not find at least 10 valid Depth/GR samples in the file.');
+    return { depth: pairs.map(p => p[0]), gr: pairs.map(p => p[1]), format };
+  }
+
+  /** Parse formation tops: "name,depth" per line (either column order). */
+  function parseTops(text) {
+    const { rows, headers } = parseDelimited(text);
+    const all = headers.some(h => isNum(h)) ? [headers, ...rows] : rows;
+    const tops = [];
+    for (const r of all) {
+      if (r.length < 2) continue;
+      const numIdx = r.findIndex(isNum);
+      if (numIdx < 0) continue;
+      const name = r.filter((_, i) => i !== numIdx).join(' ').replace(/^"|"$/g, '').trim() || 'Top';
+      tops.push({ name, depth: Number(r[numIdx]) });
+    }
+    return tops.sort((a, b) => a.depth - b.depth);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Petrophysics                                                        */
+  /* ------------------------------------------------------------------ */
+
+  function percentile(arr, p) {
+    const s = arr.filter(Number.isFinite).slice().sort((a, b) => a - b);
+    if (!s.length) return NaN;
+    const idx = (s.length - 1) * p;
+    const lo = Math.floor(idx), hi = Math.ceil(idx);
+    return s[lo] + (s[hi] - s[lo]) * (idx - lo);
+  }
+
+  function autoGRLimits(gr) {
+    return { grClean: Math.round(percentile(gr, 0.05)), grShale: Math.round(percentile(gr, 0.95)) };
+  }
+
+  const VSH_METHODS = {
+    linear: i => i,
+    larionovTertiary: i => 0.083 * (Math.pow(2, 3.7 * i) - 1),
+    larionovOlder: i => 0.33 * (Math.pow(2, 2 * i) - 1),
+    clavier: i => 1.7 - Math.sqrt(Math.max(0, 3.38 - Math.pow(i + 0.7, 2))),
+    stieber: i => i / (3 - 2 * i),
+  };
+
+  function computeVsh(gr, grClean, grShale, method) {
+    const f = VSH_METHODS[method] || VSH_METHODS.linear;
+    const span = grShale - grClean || 1;
+    return gr.map(g => {
+      const igr = Math.min(1, Math.max(0, (g - grClean) / span));
+      return Math.min(1, Math.max(0, f(igr)));
+    });
+  }
+
+  /** Resample (depth, values) to a uniform grid by linear interpolation. */
+  function resample(depth, values, step) {
+    const top = depth[0], base = depth[depth.length - 1];
+    const n = Math.floor((base - top) / step) + 1;
+    const z = new Array(n), v = new Array(n);
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      const zi = top + i * step;
+      while (j < depth.length - 2 && depth[j + 1] < zi) j++;
+      const z0 = depth[j], z1 = depth[j + 1];
+      const t = z1 === z0 ? 0 : Math.min(1, Math.max(0, (zi - z0) / (z1 - z0)));
+      z[i] = zi;
+      v[i] = values[j] + (values[j + 1] - values[j]) * t;
+    }
+    return { z, v };
+  }
+
+  function medianStep(depth) {
+    const d = [];
+    for (let i = 1; i < depth.length; i++) d.push(depth[i] - depth[i - 1]);
+    return percentile(d.filter(x => x > 0), 0.5);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Fault seal equations                                                */
+  /* ------------------------------------------------------------------ */
+
+  /** Burial-depth constant C of the Yielding/Bretan SGR–pressure calibration. */
+  function burialConstant(depthM) {
+    if (depthM < 3000) return 0.5;
+    if (depthM <= 3500) return 0.25;
+    return 0;
+  }
+
+  /** Fault-zone threshold capillary pressure (bar) from SGR (%). */
+  function faultPc(sgrPct, C, a) {
+    return Math.pow(10, sgrPct / (a || 27) - C);
+  }
+
+  /** Buoyancy pressure gradient in bar/m for densities in g/cc. */
+  function buoyancyGradient(rhoW, rhoHC) {
+    return ((rhoW - rhoHC) * 1000 * G) / 1e5;
+  }
+
+  function sealClass(sgr, p) {
+    if (!Number.isFinite(sgr)) return 'n/a';
+    if (sgr < p.sgrLeak) return 'Leaking';
+    if (sgr < p.sgrGood) return 'Moderate';
+    return 'Sealing';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Model building                                                      */
+  /* ------------------------------------------------------------------ */
+
+  const DEFAULTS = {
+    step: 0.5,              // m – resampling interval
+    grClean: null, grShale: null,
+    vshMethod: 'linear',
+    vshCutoff: 0.40,        // reservoir (sand) if Vsh < cutoff
+    throw: 50,              // m
+    maxThrow: null,         // m – triangle range (default 2× throw)
+    nThrow: 160,
+    rhoW: 1.05, rhoHC: 0.25, // g/cc
+    hcType: 'gas',
+    contact: null,          // m (FWL / HWC); null = predict from SGR
+    pressureOffset: 0,      // bar – extra aquifer ΔP across fault
+    burialMode: 'auto',     // auto (point depth) | fixed
+    burialDepth: null,      // m – max burial when fixed
+    calibA: 27,
+    calibC: null,           // override constant C
+    sgrLeak: 20, sgrGood: 40,
+    targetZone: null,       // zone name
+  };
+
+  function buildGrid(well, p) {
+    const step = p.step || Math.max(0.1, medianStep(well.depth));
+    const r = resample(well.depth, well.gr, step);
+    const lim = autoGRLimits(r.v);
+    const grClean = p.grClean != null ? p.grClean : lim.grClean;
+    const grShale = p.grShale != null ? p.grShale : lim.grShale;
+    const vsh = computeVsh(r.v, grClean, grShale, p.vshMethod);
+    const cum = new Float64Array(vsh.length + 1);
+    for (let i = 0; i < vsh.length; i++) cum[i + 1] = cum[i] + vsh[i];
+    const sand = vsh.map(v => v < p.vshCutoff);
+    return { z: r.z, gr: r.v, vsh, cum, sand, step, grClean, grShale, top: r.z[0], base: r.z[r.z.length - 1] };
+  }
+
+  function buildZones(tops, grid) {
+    const sorted = (tops || []).filter(t => Number.isFinite(t.depth)).slice().sort((a, b) => a.depth - b.depth);
+    const zones = [];
+    if (!sorted.length || sorted[0].depth > grid.top) {
+      zones.push({ name: sorted.length ? 'Above ' + sorted[0].name : 'Whole interval', top: grid.top, base: sorted.length ? sorted[0].depth : grid.base, overburden: !!sorted.length });
+    }
+    sorted.forEach((t, i) => {
+      zones.push({ name: t.name, top: t.depth, base: i + 1 < sorted.length ? sorted[i + 1].depth : grid.base });
+    });
+    return zones.filter(zn => zn.base > grid.top && zn.top < grid.base);
+  }
+
+  function cAt(depth, p) {
+    if (p.calibC != null && p.calibC !== '') return Number(p.calibC);
+    const d = p.burialMode === 'fixed' && p.burialDepth ? p.burialDepth : depth;
+    return burialConstant(d);
+  }
+
+  /** SGR along the fault strip for one throw (footwall reference frame). */
+  function alongFault(grid, throwM, p) {
+    const n = grid.z.length;
+    const k = Math.max(0, Math.round(throwM / grid.step));
+    const grad = buoyancyGradient(p.rhoW, p.rhoHC);
+    const out = { k, throw: throwM, sgr: new Float64Array(n), hwDepth: new Float64Array(n), valid: new Uint8Array(n), juxt: new Array(n), pc: new Float64Array(n), hcch: new Float64Array(n) };
+    for (let i = 0; i < n; i++) {
+      const j = i - k;
+      if (j < 0) { out.sgr[i] = NaN; out.pc[i] = NaN; out.hcch[i] = NaN; out.hwDepth[i] = NaN; out.juxt[i] = null; continue; }
+      const sgr = k === 0 ? grid.vsh[i] * 100 : ((grid.cum[i + 1] - grid.cum[i + 1 - k]) / k) * 100;
+      out.valid[i] = 1;
+      out.sgr[i] = sgr;
+      out.hwDepth[i] = grid.z[j];
+      const fs = grid.sand[i], hs = grid.sand[j];
+      out.juxt[i] = fs && hs ? 'SS' : fs ? 'SSh' : hs ? 'ShS' : 'ShSh';
+      out.pc[i] = faultPc(sgr, cAt(grid.z[i], p), p.calibA);
+      out.hcch[i] = out.pc[i] / grad;
+    }
+    return out;
+  }
+
+  function idxRange(grid, top, base) {
+    const i0 = Math.max(0, Math.ceil((top - grid.top) / grid.step - 1e-9));
+    const i1 = Math.min(grid.z.length - 1, Math.floor((base - grid.top) / grid.step - 1e-9));
+    return [i0, i1];
+  }
+
+  /** Seal analysis for one reservoir zone at one throw. */
+  function analyzeZone(grid, af, zone, p) {
+    const grad = buoyancyGradient(p.rhoW, p.rhoHC);
+    const [i0, i1] = idxRange(grid, zone.top, zone.base);
+    let crestIdx = -1, sandCount = 0, n = 0;
+    const counts = { SS: 0, SSh: 0, ShS: 0, ShSh: 0 };
+    let minSGR = Infinity, minSGRDepth = NaN, sumSGR = 0, nSGR = 0;
+    let fwl = Infinity, limIdx = -1;
+    const leakPts = [];
+    for (let i = i0; i <= i1; i++) {
+      n++;
+      if (grid.sand[i]) { sandCount++; if (crestIdx < 0) crestIdx = i; }
+      if (!af.valid[i]) continue;
+      counts[af.juxt[i]]++;
+      if (af.juxt[i] === 'SS') {
+        leakPts.push(i);
+        sumSGR += af.sgr[i]; nSGR++;
+        if (af.sgr[i] < minSGR) { minSGR = af.sgr[i]; minSGRDepth = grid.z[i]; }
+        const cand = grid.z[i] + af.hcch[i];
+        if (cand < fwl) { fwl = cand; limIdx = i; }
+      }
+    }
+    const nValid = counts.SS + counts.SSh + counts.ShS + counts.ShSh;
+    const res = {
+      zone: zone.name, top: zone.top, base: zone.base,
+      netToGross: n ? sandCount / n : 0,
+      crest: crestIdx >= 0 ? grid.z[crestIdx] : null,
+      juxtaposition: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, nValid ? v / nValid : 0])),
+      nLeakPoints: leakPts.length,
+      minSGR: nSGR ? minSGR : null, minSGRDepth: nSGR ? minSGRDepth : null,
+      meanSGR: nSGR ? sumSGR / nSGR : null,
+      gradient: grad,
+    };
+    if (crestIdx < 0) { res.status = 'No reservoir'; return res; }
+
+    if (limIdx >= 0) {
+      res.predictedFWL = fwl;
+      res.limitingDepth = grid.z[limIdx];
+      res.limitingSGR = af.sgr[limIdx];
+      res.limitingPc = af.pc[limIdx];
+      res.limitingHWDepth = af.hwDepth[limIdx];
+      res.fillsZone = fwl >= zone.base;
+      res.predictedHCCH = Math.min(fwl, zone.base) - res.crest;
+      res.sealType = 'Membrane (fault-rock) seal';
+    } else {
+      res.predictedFWL = null;
+      res.fillsZone = true;
+      res.predictedHCCH = zone.base - res.crest;
+      res.sealType = 'Juxtaposition seal (no sand–sand windows)';
+    }
+    // ΔP across the fault at each leak point for the contact used
+    const contact = p.contact != null && Number.isFinite(p.contact) ? p.contact : null;
+    const fwlUsed = contact != null ? contact : (res.predictedFWL != null ? res.predictedFWL : zone.base);
+    res.contactUsed = fwlUsed;
+    res.contactSource = contact != null ? 'Observed (user input)' : res.predictedFWL != null ? 'Predicted from SGR' : 'Zone base (spill-limited)';
+    let minMargin = Infinity, marginDepth = NaN;
+    for (const i of leakPts) {
+      if (grid.z[i] >= fwlUsed) continue;
+      const dp = grad * (fwlUsed - grid.z[i]) + (p.pressureOffset || 0);
+      const m = af.pc[i] - dp;
+      if (m < minMargin) { minMargin = m; marginDepth = grid.z[i]; }
+    }
+    res.minMargin = Number.isFinite(minMargin) ? minMargin : null;
+    res.minMarginDepth = Number.isFinite(minMargin) ? marginDepth : null;
+    res.maxDeltaP = Math.max(0, grad * (fwlUsed - res.crest) + (p.pressureOffset || 0));
+    if (contact != null && contact <= res.crest) {
+      res.observedHCCH = 0;
+      res.status = 'Water-bearing (contact above crest)';
+    } else if (contact != null) {
+      res.observedHCCH = Math.max(0, contact - res.crest);
+      if (res.minMargin == null) res.status = res.predictedFWL == null ? 'Sealing (juxtaposition)' : 'Sealing';
+      else if (res.minMargin < -0.05) res.status = 'Leaking – fault cannot hold observed column';
+      else if (res.minMargin < 0.1 * Math.max(0.5, res.maxDeltaP)) res.status = 'At capacity';
+      else res.status = 'Sealing';
+    } else {
+      res.status = res.predictedFWL == null ? 'Juxtaposition sealed' : (res.minSGR < p.sgrLeak ? 'Fault-rock limited (low SGR window)' : 'Fault-rock seal');
+    }
+    return res;
+  }
+
+  /** Triangle (juxtaposition / SGR) matrix: rows = depth, cols = throw. */
+  function buildTriangle(grid, p) {
+    const maxT = p.maxThrow || Math.max(2 * p.throw, 10);
+    const nT = p.nThrow;
+    const n = grid.z.length;
+    const throws = Array.from({ length: nT }, (_, j) => (j * maxT) / (nT - 1));
+    const sgr = new Float32Array(n * nT).fill(NaN);
+    const juxt = new Uint8Array(n * nT); // 0 invalid, 1 SS, 2 SSh, 3 ShS, 4 ShSh
+    for (let j = 0; j < nT; j++) {
+      const k = Math.round(throws[j] / grid.step);
+      for (let i = k; i < n; i++) {
+        const v = k === 0 ? grid.vsh[i] * 100 : ((grid.cum[i + 1] - grid.cum[i + 1 - k]) / k) * 100;
+        sgr[i * nT + j] = v;
+        const fs = grid.sand[i], hs = grid.sand[i - k];
+        juxt[i * nT + j] = fs && hs ? 1 : fs ? 2 : hs ? 3 : 4;
+      }
+    }
+    return { throws, maxThrow: maxT, nT, n, sgr, juxt };
+  }
+
+  /** Sensitivity: predicted HCCH and min SGR for the target zone vs throw. */
+  function throwSensitivity(grid, zone, p, throws) {
+    return throws.map(t => {
+      const af = alongFault(grid, t, p);
+      const r = analyzeZone(grid, af, zone, Object.assign({}, p, { contact: null }));
+      return { throw: t, minSGR: r.minSGR, limSGR: r.limitingSGR != null ? r.limitingSGR : null, hcch: r.predictedHCCH, juxtSeal: r.predictedFWL == null };
+    });
+  }
+
+  /**
+   * Full analysis.
+   * @param well   {depth[], gr[]}  depth in metres
+   * @param tops   [{name, depth}]  metres
+   * @param params see DEFAULTS
+   */
+  function analyze(well, tops, params) {
+    const p = Object.assign({}, DEFAULTS, params || {});
+    if (!(p.throw > 0)) throw new Error('Fault throw must be greater than zero.');
+    if (!(p.rhoW > p.rhoHC)) throw new Error('Water density must be greater than hydrocarbon density.');
+    const grid = buildGrid(well, p);
+    if (p.throw >= grid.base - grid.top) throw new Error('Fault throw is larger than the logged interval.');
+    const zones = buildZones(tops, grid);
+    const af = alongFault(grid, p.throw, p);
+    // Each zone is screened without a contact; the observed contact (if any) is
+    // applied to the target reservoir only.
+    const noContact = Object.assign({}, p, { contact: null });
+    const zoneResults = zones.map(zn => analyzeZone(grid, af, zn, noContact));
+
+    // Target zone: user choice, else zone containing the contact, else first zone with sand-sand windows
+    let tIdx = zones.findIndex(zn => zn.name === p.targetZone);
+    if (tIdx < 0 && p.contact != null) tIdx = zones.findIndex(zn => p.contact > zn.top && p.contact <= zn.base && !zn.overburden);
+    if (tIdx < 0) {
+      let best = -1;
+      zoneResults.forEach((r, i) => { if (!zones[i].overburden && r.nLeakPoints > 0 && (best < 0 || r.netToGross > zoneResults[best].netToGross)) best = i; });
+      tIdx = best;
+    }
+    if (tIdx < 0) tIdx = zoneResults.findIndex(r => r.crest != null);
+    if (tIdx < 0) tIdx = 0;
+    zoneResults[tIdx] = analyzeZone(grid, af, zones[tIdx], p);
+    const target = zoneResults[tIdx];
+
+    const tri = buildTriangle(grid, p);
+    const sensThrows = Array.from({ length: 41 }, (_, j) => (j * tri.maxThrow) / 40).slice(1);
+    const sensitivity = throwSensitivity(grid, zones[tIdx], p, sensThrows);
+
+    // ΔP profile across fault for the target zone
+    const grad = buoyancyGradient(p.rhoW, p.rhoHC);
+    const dp = new Float64Array(grid.z.length).fill(NaN);
+    const fwlUsed = target.contactUsed;
+    if (fwlUsed != null && target.crest != null) {
+      for (let i = 0; i < grid.z.length; i++) {
+        const z = grid.z[i];
+        if (z >= target.crest && z <= Math.min(fwlUsed, zones[tIdx].base)) dp[i] = grad * (fwlUsed - z) + (p.pressureOffset || 0);
+      }
+    }
+
+    // Overall fault-strip statistics (all depths)
+    const counts = { SS: 0, SSh: 0, ShS: 0, ShSh: 0 };
+    let lo = 0, mid = 0, hi = 0, nv = 0;
+    for (let i = 0; i < grid.z.length; i++) {
+      if (!af.valid[i]) continue;
+      counts[af.juxt[i]]++; nv++;
+      const c = sealClass(af.sgr[i], p);
+      if (c === 'Leaking') lo++; else if (c === 'Moderate') mid++; else hi++;
+    }
+    const stats = {
+      juxtaposition: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, nv ? v / nv : 0])),
+      sgrClass: { Leaking: nv ? lo / nv : 0, Moderate: nv ? mid / nv : 0, Sealing: nv ? hi / nv : 0 },
+      minSGR: Math.min(...Array.from(af.sgr).filter(Number.isFinite)),
+      maxSGR: Math.max(...Array.from(af.sgr).filter(Number.isFinite)),
+    };
+
+    return { params: p, grid, zones, along: af, zoneResults, targetIndex: tIdx, target, triangle: tri, sensitivity, deltaP: dp, gradient: grad, stats };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Demo data – synthetic Nile Delta style well (for testing only)       */
+  /* ------------------------------------------------------------------ */
+
+  function demoData() {
+    let seed = 20261127;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const tops = [
+      { name: 'Kafr El Sheikh Fm', depth: 2000 },
+      { name: 'Abu Madi Fm', depth: 2150 },
+      { name: 'Qawasim Fm', depth: 2390 },
+      { name: 'Sidi Salim Fm', depth: 2540 },
+    ];
+    // Lithology recipe per zone: [probability of sand, mean bed thickness m]
+    const recipe = [[0.08, 4], [0.10, 4], [0.72, 9], [0.45, 6], [0.25, 5]];
+    const depth = [], gr = [];
+    let z = 1950, bedBase = z, isSand = false, zoneIdx = 0;
+    while (z <= 2650) {
+      zoneIdx = tops.filter(t => t.depth <= z).length;
+      if (z >= bedBase) {
+        const [ps, th] = recipe[zoneIdx];
+        isSand = rnd() < ps;
+        bedBase = z + th * (0.4 + rnd() * 1.2) * (isSand ? 1.2 : 0.8);
+      }
+      const base = isSand ? 38 + 10 * rnd() : 112 + 18 * rnd();
+      depth.push(Math.round(z * 10) / 10);
+      gr.push(Math.round((base + 4 * (rnd() - 0.5)) * 10) / 10);
+      z += 0.5;
+    }
+    return { well: { depth, gr }, tops, contact: 2232, throw: 60, hcType: 'gas', rhoW: 1.05, rhoHC: 0.23 };
+  }
+
+  return {
+    G, FT, PSI_PER_BAR, DEFAULTS,
+    parseDelimited, parseLAS, parseWellData, parseTops,
+    percentile, autoGRLimits, computeVsh, resample, VSH_METHODS,
+    burialConstant, faultPc, buoyancyGradient, sealClass,
+    buildGrid, buildZones, alongFault, analyzeZone, buildTriangle, throwSensitivity, analyze,
+    demoData,
+  };
+});

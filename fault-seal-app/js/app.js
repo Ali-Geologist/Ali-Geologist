@@ -1,0 +1,409 @@
+/*
+ * FaultSeal Pro – UI controller.
+ */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const f = (v, d) => Plots.fmt(v, d);
+  const STORE = 'faultseal-pro-v1';
+
+  const state = {
+    well: null,          // {depth[m], gr[], format, name}
+    tops: [],            // [{name, depth}] in display units
+    result: null,
+    hits: {},
+    tab: 'dash',
+    prefs: { palette: 'viridis', reverse: false, sgrMin: 0, sgrMax: 80, ssOnly: false, theme: null },
+  };
+
+  /* ---------------- helpers ---------------- */
+  const unit = () => $('depthUnit').value;
+  const U = () => Figs.units(unit());
+  const num = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+
+  function toast(msg, err) {
+    const t = $('toast');
+    t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), err ? 5000 : 2600);
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  /* ---------------- tops table ---------------- */
+  function renderTops() {
+    const tb = $('topsTable').querySelector('tbody');
+    tb.innerHTML = '';
+    state.tops.forEach((t, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><input value="${esc(t.name)}" data-i="${i}" data-k="name" aria-label="Formation name" /></td>
+        <td><input type="number" step="any" value="${t.depth}" data-i="${i}" data-k="depth" aria-label="Top depth" /></td>
+        <td><button class="del" data-del="${i}" title="Remove" aria-label="Remove top">✕</button></td>`;
+      tb.appendChild(tr);
+    });
+    refreshTargetSelect();
+  }
+
+  function refreshTargetSelect() {
+    const sel = $('targetZone'), cur = sel.value;
+    sel.innerHTML = '<option value="">Auto-select</option>' + state.tops.filter(t => t.name).map(t => `<option>${esc(t.name)}</option>`).join('');
+    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  }
+
+  $('topsTable').addEventListener('input', e => {
+    const el = e.target; if (!el.dataset.k) return;
+    const t = state.tops[+el.dataset.i];
+    t[el.dataset.k] = el.dataset.k === 'depth' ? Number(el.value) : el.value;
+    if (el.dataset.k === 'name') refreshTargetSelect();
+    schedule();
+  });
+  $('topsTable').addEventListener('click', e => {
+    if (e.target.dataset.del == null) return;
+    state.tops.splice(+e.target.dataset.del, 1); renderTops(); schedule();
+  });
+  $('btnAddTop').onclick = () => {
+    const last = state.tops[state.tops.length - 1];
+    state.tops.push({ name: 'New Fm', depth: last ? +(last.depth + 50).toFixed(1) : 0 });
+    renderTops();
+  };
+
+  /* ---------------- file loading ---------------- */
+  function readFile(file) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(file); });
+  }
+
+  async function loadWellFile(file) {
+    try {
+      const txt = await readFile(file);
+      const w = FSA.parseWellData(txt, file.name);
+      const k = $('fileUnit').value === 'ft' ? FSA.FT : 1;
+      state.well = { depth: w.depth.map(d => d * k), gr: w.gr, format: w.format, name: file.name };
+      if (!$('wellName').value) $('wellName').value = file.name.replace(/\.[^.]+$/, '');
+      // GR limits auto
+      $('grClean').value = ''; $('grShale').value = '';
+      updateWellStatus();
+      toast('Loaded ' + w.depth.length + ' samples from ' + file.name);
+      run();
+    } catch (err) { toast(err.message, true); }
+  }
+
+  function updateWellStatus() {
+    const w = state.well, u = U(), el = $('wellStatus');
+    if (!w) { el.textContent = 'No well loaded.'; el.className = 'status-line'; return; }
+    el.className = 'status-line ok';
+    el.textContent = `✓ ${w.name} · ${w.depth.length} samples · ${f(u.d(w.depth[0]), 1)}–${f(u.d(w.depth[w.depth.length - 1]), 1)} ${u.dl} · ${w.format}`;
+  }
+
+  $('fileWell').onchange = e => e.target.files[0] && loadWellFile(e.target.files[0]);
+  const drop = $('dropWell');
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => e.dataTransfer.files[0] && loadWellFile(e.dataTransfer.files[0]));
+
+  $('fileTops').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const tops = FSA.parseTops(await readFile(file));
+      if (!tops.length) throw new Error('No "name, depth" rows found in the tops file.');
+      state.tops = tops; renderTops(); toast(tops.length + ' formation tops imported'); run();
+    } catch (err) { toast(err.message, true); }
+  };
+
+  /* ---------------- demo ---------------- */
+  function loadDemo() {
+    const d = FSA.demoData();
+    $('depthUnit').value = 'm'; setUnitLabels();
+    state.well = { depth: d.well.depth, gr: d.well.gr, format: 'Synthetic demo (DEPTH, GR)', name: 'DEMO-1 (synthetic)' };
+    state.tops = d.tops.map(t => ({ ...t }));
+    $('wellName').value = 'DEMO-1 (synthetic)';
+    $('faultName').value = 'F1 – bounding normal fault';
+    $('field').value = 'Demo – Nile Delta style';
+    $('throw').value = d.throw; $('maxThrow').value = '';
+    $('hcType').value = 'gas'; $('rhoHC').value = d.rhoHC; $('rhoW').value = d.rhoW;
+    $('hasContact').checked = true; $('contact').value = d.contact; toggleContact();
+    $('grClean').value = ''; $('grShale').value = '';
+    $('targetZone').value = '';
+    renderTops(); updateWellStatus();
+    toast('Demo well loaded – synthetic data for testing only');
+    run();
+    closeMenu();
+  }
+  $('btnDemo').onclick = loadDemo;
+  $('btnDemo2').onclick = loadDemo;
+
+  /* ---------------- units ---------------- */
+  function setUnitLabels() {
+    const u = U();
+    document.querySelectorAll('.uD').forEach(s => (s.textContent = u.dl));
+    document.querySelectorAll('.uP').forEach(s => (s.textContent = u.pl));
+    $('fileUnit').value = u.key;
+  }
+  let lastUnit = 'm';
+  $('depthUnit').onchange = () => {
+    const to = unit();
+    if (to === lastUnit) return;
+    const kd = to === 'ft' ? 1 / FSA.FT : FSA.FT;
+    const kp = to === 'ft' ? FSA.PSI_PER_BAR : 1 / FSA.PSI_PER_BAR;
+    ['throw', 'maxThrow', 'contact', 'step', 'burialDepth'].forEach(id => { const v = num(id); if (v != null) $(id).value = +(v * kd).toFixed(2); });
+    const p = num('pOffset'); if (p != null) $('pOffset').value = +(p * kp).toFixed(3);
+    state.tops.forEach(t => (t.depth = +(t.depth * kd).toFixed(1)));
+    lastUnit = to;
+    setUnitLabels(); renderTops(); updateWellStatus(); run();
+  };
+
+  /* ---------------- fluids ---------------- */
+  $('hcType').onchange = () => {
+    const t = $('hcType').value;
+    if (t === 'gas') $('rhoHC').value = 0.23;
+    if (t === 'oil') $('rhoHC').value = 0.75;
+    schedule();
+  };
+  function toggleContact() { $('contactWrap').style.display = $('hasContact').checked ? '' : 'none'; }
+  $('hasContact').onchange = () => { toggleContact(); schedule(); };
+
+  /* ---------------- params ---------------- */
+  function readParams() {
+    const u = U();
+    const dm = v => (v == null ? null : u.dInv(v));
+    return {
+      throw: dm(num('throw')),
+      maxThrow: dm(num('maxThrow')),
+      rhoW: num('rhoW'), rhoHC: num('rhoHC'), hcType: $('hcType').value,
+      contact: $('hasContact').checked ? dm(num('contact')) : null,
+      pressureOffset: num('pOffset') == null ? 0 : u.pInv(num('pOffset')),
+      grClean: num('grClean'), grShale: num('grShale'),
+      vshMethod: $('vshMethod').value, vshCutoff: num('vshCutoff') ?? 0.4,
+      step: dm(num('step')) || 0.5,
+      burialMode: $('burialMode').value, burialDepth: dm(num('burialDepth')),
+      calibA: num('calibA') || 27, calibC: num('calibC'),
+      sgrLeak: num('sgrLeak') ?? 20, sgrGood: num('sgrGood') ?? 40,
+      targetZone: $('targetZone').value || null,
+    };
+  }
+
+  /* ---------------- run ---------------- */
+  let timer = null;
+  function schedule() { clearTimeout(timer); timer = setTimeout(() => state.well && run(true), 450); }
+
+  function run(silent) {
+    if (!state.well) { if (!silent) toast('Load a well file or the demo data first.', true); return; }
+    const u = U();
+    try {
+      const tops = state.tops.filter(t => t.name && Number.isFinite(t.depth)).map(t => ({ name: t.name, depth: u.dInv(t.depth) }));
+      const t0 = performance.now();
+      state.result = FSA.analyze(state.well, tops, readParams());
+      $('runMsg').textContent = 'Analysis updated in ' + Math.round(performance.now() - t0) + ' ms';
+      $('emptyState').hidden = true;
+      showTab(state.tab);
+      save();
+      if (!silent) toast('Fault seal analysis complete');
+    } catch (err) {
+      console.error(err);
+      toast(err.message, true);
+    }
+  }
+  $('btnRun').onclick = () => { run(); closeMenu(); };
+  document.querySelectorAll('.sidebar input:not([type=file]), .sidebar select').forEach(el => {
+    if (['depthUnit', 'hcType', 'hasContact', 'fileUnit'].includes(el.id) || el.closest('#topsTable')) return;
+    el.addEventListener('change', schedule);
+  });
+
+  /* ---------------- tabs ---------------- */
+  function showTab(name) {
+    state.tab = name;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    if (!state.result) return;
+    document.querySelectorAll('.panel').forEach(p => (p.hidden = p.dataset.panel !== name));
+    draw(name);
+  }
+  document.querySelectorAll('.tab').forEach(b => (b.onclick = () => showTab(b.dataset.tab)));
+
+  function draw(name) {
+    const R = state.result, u = U(), th = Plots.currentTheme();
+    if (!R) return;
+    if (name === 'dash') renderDashboard(R, u);
+    if (name === 'tri') drawTri();
+    if (name === 'fault') {
+      const h = Math.max(460, Math.min(720, window.innerHeight - 200));
+      state.hits.cSGR = Plots.drawXY($('cSGR'), Object.assign(Figs.sgrProfile(R, u, th), { height: h }), th);
+      state.hits.cDP = Plots.drawXY($('cDP'), Object.assign(Figs.pressureProfile(R, u, th), { height: h }), th);
+      state.hits.cHC = Plots.drawXY($('cHC'), Object.assign(Figs.hcchProfile(R, u, th), { height: h }), th);
+      renderFaultExplain(R, u);
+    }
+    if (name === 'sens') {
+      state.hits.cSensH = Plots.drawXY($('cSensH'), Object.assign(Figs.sensHCCH(R, u, th), { height: 400 }), th);
+      state.hits.cSensS = Plots.drawXY($('cSensS'), Object.assign(Figs.sensSGR(R, u, th), { height: 400 }), th);
+    }
+    if (name === 'log') Plots.drawLog($('cLog'), R, { units: u, vshCutoff: R.params.vshCutoff, height: Math.max(560, window.innerHeight - 170) }, th);
+    if (name === 'report') buildReport();
+  }
+
+  function drawTri() {
+    const R = state.result; if (!R) return;
+    const h = Math.max(520, Math.min(860, window.innerHeight - 190));
+    state.hits.cTri = Plots.drawTriangle($('cTri'), R, Object.assign({ units: U(), height: h }, state.prefs), Plots.currentTheme());
+  }
+
+  ['cTri', 'cSGR', 'cDP', 'cHC', 'cSensH', 'cSensS'].forEach(id => Plots.bindHover($(id), () => state.hits[id]));
+
+  let rz;
+  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => state.result && draw(state.tab), 150); });
+
+  /* ---------------- dashboard ---------------- */
+  function statusBadge(s) {
+    const cls = /Leak|cannot/i.test(s) ? 'bad' : /capacity|limited/i.test(s) ? 'warn' : /Seal/i.test(s) ? 'ok' : 'info';
+    const icon = cls === 'bad' ? '✕' : cls === 'warn' ? '!' : cls === 'ok' ? '✓' : 'i';
+    return `<span class="badge ${cls}">${icon} ${esc(s)}</span>`;
+  }
+
+  function renderDashboard(R, u) {
+    const t = R.target, p = R.params;
+    const kp = [
+      ['Target reservoir', t.zone, 'crest ' + f(u.d(t.crest), 1) + ' ' + u.dl],
+      ['Fault throw', f(u.d(p.throw), 0) + ' ' + u.dl, 'triangle to ' + f(u.d(R.triangle.maxThrow), 0) + ' ' + u.dl],
+      ['Min SGR (sand/sand)', t.minSGR == null ? '—' : f(t.minSGR, 1) + ' %', t.minSGR == null ? 'no sand/sand window' : 'at ' + f(u.d(t.minSGRDepth), 1) + ' ' + u.dl],
+      ['Predicted HCCH', f(u.d(t.predictedHCCH), 0) + ' ' + u.dl, t.predictedFWL != null ? 'FWL ' + f(u.d(t.predictedFWL), 1) + ' ' + u.dl + (t.fillsZone ? ' (fills zone)' : '') : t.sealType],
+      ['Observed HCCH', t.observedHCCH != null ? f(u.d(t.observedHCCH), 0) + ' ' + u.dl : '—', p.contact != null ? 'contact ' + f(u.d(p.contact), 1) + ' ' + u.dl : 'no contact entered'],
+      ['Max ΔP across fault', f(u.p(t.maxDeltaP)) + ' ' + u.pl, 'at crest, FWL from ' + (t.contactSource || '').toLowerCase()],
+      ['Fault Pc at leak point', t.limitingPc != null ? f(u.p(t.limitingPc)) + ' ' + u.pl : '—', t.limitingDepth != null ? 'at ' + f(u.d(t.limitingDepth), 1) + ' ' + u.dl : ''],
+      ['Seal margin', t.minMargin != null ? f(u.p(t.minMargin)) + ' ' + u.pl : '—', 'AFPD − ΔP (min)'],
+    ];
+    $('kpis').innerHTML = kp.map(([k, v, s]) => `<div class="kpi"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
+    $('verdict').innerHTML = statusBadge(t.status) + `<div>${Report.verdictText(R, u)}</div>`;
+
+    const th = Plots.currentTheme();
+    const bars = (rows) => rows.map(([lab, v, c]) => `<div class="bar-row"><span>${lab}</span><div class="bar"><i style="width:${(v * 100).toFixed(1)}%;background:${c}"></i></div><b>${(v * 100).toFixed(0)}%</b></div>`).join('');
+    const j = t.juxtaposition;
+    $('juxtBars').innerHTML = bars([
+      ['Sand / Sand', j.SS, th.orange], ['FW sand / HW shale', j.SSh, th.sand], ['FW shale / HW sand', j.ShS, th.aqua], ['Shale / Shale', j.ShSh, th.shale],
+    ]);
+    const c = R.stats.sgrClass;
+    $('classBars').innerHTML = bars([
+      ['Leak (SGR < ' + p.sgrLeak + '%)', c.Leaking, th.red], ['Moderate', c.Moderate, th.amber], ['Seal (SGR ≥ ' + p.sgrGood + '%)', c.Sealing, th.green],
+    ]) + `<p class="hint">SGR range on the fault strip: ${f(R.stats.minSGR, 1)} – ${f(R.stats.maxSGR, 1)} %</p>`;
+
+    const hdr = ['Formation', 'Top', 'Base', 'N/G', 'Sand/sand', 'Min SGR', 'Mean SGR', 'Pred. FWL', 'Pred. HCCH', 'Seal type', 'Status'];
+    const rows = R.zoneResults.map((z, i) => {
+      if (R.zones[i].overburden) return '';
+      const tg = i === R.targetIndex;
+      return `<tr class="${tg ? 'target' : ''}"><td>${tg ? '★ ' : ''}${esc(z.zone)}</td><td>${f(u.d(z.top), 1)}</td><td>${f(u.d(z.base), 1)}</td>
+        <td>${(z.netToGross * 100).toFixed(0)}%</td><td>${(z.juxtaposition.SS * 100).toFixed(0)}%</td>
+        <td>${z.minSGR == null ? '—' : f(z.minSGR, 1) + '%'}</td><td>${z.meanSGR == null ? '—' : f(z.meanSGR, 1) + '%'}</td>
+        <td>${z.predictedFWL == null ? '—' : f(u.d(z.predictedFWL), 1)}</td><td>${z.crest == null ? '—' : f(u.d(z.predictedHCCH), 0) + (z.fillsZone ? '+' : '')}</td>
+        <td>${esc(z.sealType || '—')}</td><td>${statusBadge(z.status)}</td></tr>`;
+    }).join('');
+    $('zoneTable').innerHTML = `<thead><tr>${hdr.map(h => `<th>${h}${['Top', 'Base', 'Pred. FWL', 'Pred. HCCH'].includes(h) ? ' (' + u.dl + ')' : ''}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+  }
+
+  function renderFaultExplain(R, u) {
+    $('faultExplain').innerHTML = `<h3>Reading these plots</h3><p class="hint">${Report.pressureText(R, u)}</p>`;
+  }
+
+  /* ---------------- triangle palette controls ---------------- */
+  function fillPalettes() {
+    $('palette').innerHTML = Object.entries(Plots.PALETTES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+    const pr = state.prefs;
+    $('palette').value = pr.palette; $('palReverse').checked = pr.reverse;
+    $('sgrMin').value = pr.sgrMin; $('sgrMax').value = pr.sgrMax; $('ssOnly').checked = pr.ssOnly;
+    swatch();
+  }
+  function swatch() {
+    const pal = Plots.PALETTES[state.prefs.palette];
+    const stops = state.prefs.reverse ? pal.stops.slice().reverse() : pal.stops;
+    $('palSwatch').style.background = pal.discrete
+      ? `linear-gradient(90deg, ${stops[0]} 0 33%, ${stops[1]} 33% 66%, ${stops[2]} 66%)`
+      : `linear-gradient(90deg, ${stops.join(',')})`;
+  }
+  ['palette', 'palReverse', 'sgrMin', 'sgrMax', 'ssOnly'].forEach(id => $(id).addEventListener('input', () => {
+    const pr = state.prefs;
+    pr.palette = $('palette').value; pr.reverse = $('palReverse').checked; pr.ssOnly = $('ssOnly').checked;
+    pr.sgrMin = Number($('sgrMin').value) || 0; pr.sgrMax = Math.max(pr.sgrMin + 5, Number($('sgrMax').value) || 80);
+    swatch(); drawTri(); save();
+  }));
+
+  /* ---------------- PNG export ---------------- */
+  document.querySelectorAll('[data-png]').forEach(b => (b.onclick = () => {
+    const c = $(b.dataset.png);
+    const a = document.createElement('a');
+    a.download = ($('wellName').value || 'fault-seal') + '_' + b.dataset.png.replace('c', '') + '.png';
+    a.href = c.toDataURL('image/png'); a.click();
+  }));
+
+  /* ---------------- report ---------------- */
+  function meta() {
+    return {
+      company: $('company').value, field: $('field').value, well: $('wellName').value, fault: $('faultName').value,
+      analyst: $('analyst').value, notes: $('notes').value, palette: state.prefs, wellFile: state.well && state.well.name,
+    };
+  }
+  let reportHTML = '';
+  function buildReport() {
+    if (!state.result) return;
+    reportHTML = Report.build(state.result, U(), meta());
+    $('reportFrame').srcdoc = reportHTML;
+  }
+  $('btnReport').onclick = buildReport;
+  $('notes').addEventListener('change', () => { save(); if (state.tab === 'report') buildReport(); });
+  $('btnPrint').onclick = () => {
+    if (!reportHTML) buildReport();
+    const w = $('reportFrame').contentWindow;
+    w.focus(); w.print();
+  };
+  $('btnDlReport').onclick = () => {
+    if (!reportHTML) buildReport();
+    download(new Blob([reportHTML], { type: 'text/html' }), ($('wellName').value || 'fault-seal') + '_FaultSeal_Report.html');
+  };
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  /* ---------------- project save / open / autosave ---------------- */
+  const FIELDS = ['company', 'field', 'wellName', 'faultName', 'analyst', 'depthUnit', 'fileUnit', 'throw', 'maxThrow', 'hcType', 'rhoHC', 'rhoW', 'pOffset', 'contact', 'grClean', 'grShale', 'vshMethod', 'vshCutoff', 'step', 'burialMode', 'burialDepth', 'calibA', 'calibC', 'sgrLeak', 'sgrGood', 'notes'];
+  function snapshot() {
+    const fields = {}; FIELDS.forEach(id => (fields[id] = $(id).value));
+    return { app: 'FaultSeal Pro', version: 1, fields, hasContact: $('hasContact').checked, targetZone: $('targetZone').value, tops: state.tops, well: state.well, prefs: state.prefs };
+  }
+  function restore(s) {
+    FIELDS.forEach(id => { if (s.fields && s.fields[id] != null) $(id).value = s.fields[id]; });
+    lastUnit = unit();
+    $('hasContact').checked = s.hasContact !== false; toggleContact();
+    state.tops = s.tops || []; state.well = s.well || null;
+    Object.assign(state.prefs, s.prefs || {});
+    setUnitLabels(); renderTops();
+    if (s.targetZone) $('targetZone').value = s.targetZone;
+    updateWellStatus(); fillPalettes(); applyTheme();
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch (e) { /* storage unavailable */ } }
+  $('btnSaveProject').onclick = () => download(new Blob([JSON.stringify(snapshot(), null, 1)], { type: 'application/json' }), ($('wellName').value || 'project') + '.faultseal.json');
+  $('fileProject').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try { restore(JSON.parse(await readFile(file))); run(); toast('Project opened'); } catch (err) { toast('Not a valid project file', true); }
+  };
+
+  /* ---------------- theme & mobile menu ---------------- */
+  function applyTheme() {
+    const dark = state.prefs.theme ? state.prefs.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }
+  $('btnTheme').onclick = () => {
+    state.prefs.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(); save(); if (state.result) draw(state.tab);
+  };
+  function closeMenu() { $('sidebar').classList.remove('open'); }
+  $('btnMenu').onclick = () => $('sidebar').classList.add('open');
+  $('btnCloseMenu').onclick = closeMenu;
+
+  /* ---------------- init ---------------- */
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { saved = null; }
+  if (saved) restore(saved); else { fillPalettes(); applyTheme(); renderTops(); setUnitLabels(); }
+  if (state.well) run(true);
+  if (new URLSearchParams(location.search).has('demo')) loadDemo();
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  window.FaultSealApp = { state, run, loadDemo, showTab, buildReport };
+})();

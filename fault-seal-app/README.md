@@ -1,0 +1,64 @@
+# FaultSeal Pro – Fault Seal Analysis App
+
+A browser app for screening fault seal from a single well's Depth + Gamma-Ray log.
+It has no dependencies (plain HTML/JS/canvas), runs offline, and is set up as a PWA
+so it can be packaged as an Android/iOS app with Capacitor later.
+
+## What it does
+| Step | Inputs / outputs |
+|---|---|
+| **Data loading** | LAS 2.0 or CSV/TXT (auto-detects DEPT/DEPTH/MD/TVD and GR columns, drops null values), depth in m or ft |
+| **Formation tops** | Editable table or CSV import (`name,depth`); choose the target reservoir |
+| **Fault & fluids** | Throw, gas/oil/custom density, brine density, optional GWC/OWC/FWL, optional aquifer ΔP offset |
+| **Petrophysics** | GR clean/shale (auto P5/P95), Vsh by Linear, Larionov (Tertiary/older), Clavier or Stieber, sand cut-off |
+| **Triangle plot** | SGR for every footwall depth × throw, with FW/HW tops, the contact and the current throw. 11 colour palettes (Viridis, Cividis, Magma, Leak→Seal, SGR classes, Greyscale…), reverse, SGR range, sand–sand-only mode |
+| **ΔP & HCCH** | SGR profile, ΔP across the fault vs. fault-rock threshold pressure (AFPD), supported column at each point, leak point and seal margin |
+| **Sensitivity** | Predicted HCCH and SGR vs throw |
+| **Report** | Auto-written HTML report (summary, inputs, methods, 7 figures, discussion, uncertainties, conclusions, references) → Print / Save as PDF or download |
+| **Projects** | Save/open `.json` project; autosaves in the browser; light/dark theme; m-bar or ft-psi |
+
+## Equations
+* **Shale Gouge Ratio** (Yielding, Freeman & Needham 1997): `SGR = Σ(Vsh·Δz) / throw × 100 %`
+* **Fault-rock threshold pressure** (Yielding 2002; Bretan, Yielding & Jones 2003):
+  `log10 AFPD[bar] = SGR/27 − C`, with C = 0.5 (< 3 km burial), 0.25 (3–3.5 km), 0 (> 3.5 km). `a` and `C` can be edited.
+* **Buoyancy / cross-fault ΔP**: `ΔP(z) = (ρw − ρhc)·g·(z_FWL − z) + ΔP_aquifer`
+* **Column height**: `HCCH(z) = AFPD(z) / ((ρw − ρhc)·g)`; predicted FWL = min over sand–sand windows of `z + HCCH(z)`
+
+## Run it
+```bash
+cd fault-seal-app
+python3 -m http.server 8765        # or: npm start
+# open http://localhost:8765  → press "⚡ Demo data"
+```
+You can also open `index.html` directly. Offline caching needs http(s).
+
+## Tests
+```bash
+npm test                            # unit tests of the calculation engine
+npm start & npm run e2e             # browser end-to-end test (Playwright)
+```
+The demo well (`data/demo_well.csv`, `.las`, `demo_tops.csv`) is **synthetic**. It is
+loosely styled on Nile Delta stratigraphy and is meant for testing only.
+
+## Convert to a mobile app (next step)
+The UI is responsive and touch-enabled (drawer menu, tap tooltips). The calculation engine
+(`js/fsa-core.js`) has no DOM code. To package:
+```bash
+cd fault-seal-app
+npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
+npm run cap:android                 # copies the app to www/, creates and opens the Android Studio project
+npm run cap:ios                     # macOS + Xcode
+```
+To share files on a phone (e.g. the report), add `@capacitor/filesystem` and `@capacitor/share`
+and hook them into `download()` in `js/app.js`.
+
+## Files
+```
+index.html  css/styles.css  manifest.webmanifest  sw.js  icons/
+js/fsa-core.js   calculations (UMD: browser + Node)
+js/plots.js      canvas plotting & colour palettes
+js/figures.js    figure definitions shared by screen and report
+js/report.js     report generator & interpretation text
+js/app.js        UI controller
+tests/           unit + end-to-end tests
+```
