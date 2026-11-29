@@ -113,32 +113,74 @@
    * Parse a well file (LAS or CSV/TXT) into {depth[], gr[], source}.
    * Rows with null values are dropped; result sorted by depth.
    */
+  const EXTRA_KEYS = {
+    RHOB: ['RHOB', 'RHOZ', 'DEN', 'ZDEN', 'DENS', 'RHO', 'BDEN', 'DENSITY'],
+    NPHI: ['NPHI', 'TNPH', 'NPOR', 'CNC', 'CNCF', 'NPHI_LS', 'NEU', 'NEUT', 'PHIN', 'CN', 'NEUTRON'],
+    PEF: ['PEF', 'PEFZ', 'PE', 'PEF8', 'PDPE', 'PHOTOELECTRIC'],
+    DT: ['DT', 'DTC', 'DTCO', 'AC', 'DT24', 'DTP', 'SONIC', 'DT4P'],
+  };
+
+  /** Find a curve by mnemonic; returns -1 if none (no fallback for optional curves). */
+  function findCurve(keys, wanted, used) {
+    const up = keys.map(k => k.toUpperCase().replace(/[\s()[\]]/g, ''));
+    for (const w of wanted) {
+      const i = up.findIndex((k, j) => !used.includes(j) && (k === w || k.startsWith(w + '_') || k.startsWith(w + '.')));
+      if (i >= 0) return i;
+    }
+    return -1;
+  }
+
+  /** Put optional curves into standard units: RHOB g/cc, NPHI v/v (limestone units), DT us/ft. */
+  function normaliseCurve(name, arr) {
+    const med = percentile(arr.filter(Number.isFinite), 0.5);
+    if (!Number.isFinite(med)) return arr;
+    if (name === 'RHOB' && med > 100) return arr.map(v => v / 1000);       // kg/m3
+    if (name === 'NPHI' && med > 1.5) return arr.map(v => v / 100);        // percent
+    if (name === 'DT' && med > 250) return arr.map(v => v / 3.28084);      // us/m
+    return arr;
+  }
+
+  /**
+   * Parse a well file (LAS or CSV/TXT) into {depth[], gr[], logs{RHOB,NPHI,PEF,DT}, format}.
+   * Rows with null depth/GR are dropped; null values in optional curves become NaN.
+   */
   function parseWellData(text, filename) {
-    let depth = [], gr = [], nullValue = -999.25, format;
+    let keys, cols, nullValue = -999.25, kind;
     const looksLAS = /~A/i.test(text) && /~C/i.test(text);
     if (looksLAS || /\.las$/i.test(filename || '')) {
       const las = parseLAS(text);
-      nullValue = las.nullValue;
-      const di = pickKey(las.mnemonics, DEPTH_KEYS, 0);
-      const gi = pickKey(las.mnemonics, GR_KEYS, 1);
-      depth = las.curves[las.mnemonics[di]] || [];
-      gr = las.curves[las.mnemonics[gi]] || [];
-      format = 'LAS (' + las.mnemonics[di] + ', ' + las.mnemonics[gi] + ')';
+      nullValue = las.nullValue; keys = las.mnemonics; kind = 'LAS';
+      cols = keys.map(k => las.curves[k]);
     } else {
       const { headers, rows } = parseDelimited(text);
-      const di = pickKey(headers, DEPTH_KEYS, 0);
-      const gi = pickKey(headers, GR_KEYS, 1);
-      depth = rows.map(r => Number(r[di]));
-      gr = rows.map(r => Number(r[gi]));
-      format = 'CSV (' + headers[di] + ', ' + headers[gi] + ')';
+      keys = headers; kind = 'CSV';
+      cols = headers.map((_, j) => rows.map(r => Number(r[j])));
     }
-    const pairs = [];
+    const di = pickKey(keys, DEPTH_KEYS, 0);
+    const gi = pickKey(keys, GR_KEYS, 1);
+    const used = [di, gi];
+    const found = {};
+    for (const [name, wanted] of Object.entries(EXTRA_KEYS)) {
+      const j = findCurve(keys, wanted, used);
+      if (j >= 0) { found[name] = j; used.push(j); }
+    }
+    const depth = cols[di] || [], gr = cols[gi] || [];
+    const rows = [];
     for (let i = 0; i < depth.length; i++) {
-      if (!isNull(depth[i], nullValue) && !isNull(gr[i], nullValue)) pairs.push([depth[i], gr[i]]);
+      if (isNull(depth[i], nullValue) || isNull(gr[i], nullValue)) continue;
+      const ex = {};
+      for (const [name, j] of Object.entries(found)) { const v = cols[j][i]; ex[name] = isNull(v, nullValue) ? NaN : v; }
+      rows.push([depth[i], gr[i], ex]);
     }
-    pairs.sort((a, b) => a[0] - b[0]);
-    if (pairs.length < 10) throw new Error('Could not find at least 10 valid Depth/GR samples in the file.');
-    return { depth: pairs.map(p => p[0]), gr: pairs.map(p => p[1]), format };
+    rows.sort((a, b) => a[0] - b[0]);
+    if (rows.length < 10) throw new Error('Could not find at least 10 valid Depth/GR samples in the file.');
+    const logs = {};
+    for (const name of Object.keys(found)) {
+      const arr = normaliseCurve(name, rows.map(r => r[2][name]));
+      if (arr.filter(Number.isFinite).length >= 10) logs[name] = arr;
+    }
+    const names = [keys[di], keys[gi]].concat(Object.keys(logs).map(n => keys[found[n]]));
+    return { depth: rows.map(r => r[0]), gr: rows.map(r => r[1]), logs, format: kind + ' (' + names.join(', ') + ')' };
   }
 
   /** Parse formation tops: "name,depth" per line (either column order). */
@@ -206,10 +248,121 @@
     return { z, v };
   }
 
+  /** Resample a curve that may contain NaN (NaN where either neighbour is NaN). */
+  function resampleNaN(depth, values, z) {
+    const out = new Array(z.length);
+    let j = 0;
+    for (let i = 0; i < z.length; i++) {
+      while (j < depth.length - 2 && depth[j + 1] < z[i]) j++;
+      const z0 = depth[j], z1 = depth[j + 1];
+      const t = z1 === z0 ? 0 : Math.min(1, Math.max(0, (z[i] - z0) / (z1 - z0)));
+      const a = values[j], b = values[j + 1];
+      out[i] = Number.isFinite(a) && Number.isFinite(b) ? a + (b - a) * t : t < 0.5 ? (Number.isFinite(a) ? a : NaN) : (Number.isFinite(b) ? b : NaN);
+    }
+    return out;
+  }
+
   function medianStep(depth) {
     const d = [];
     for (let i = 1; i < depth.length; i++) d.push(depth[i] - depth[i - 1]);
     return percentile(d.filter(x => x > 0), 0.5);
+  }
+
+
+  /* ------------------------------------------------------------------ */
+  /* Lithology: sandstone / limestone / dolomite for clean (low-GR) rock  */
+  /* ------------------------------------------------------------------ */
+
+  const LITH = { SHALE: 0, SAND: 1, LIME: 2, DOLO: 3 };
+  const LITH_NAMES = ['Shale', 'Sandstone', 'Limestone', 'Dolomite'];
+  // Matrix constants (fresh-water filtrate): density g/cc, sonic us/ft
+  const MATRIX = { 1: { rho: 2.65, dt: 55.5 }, 2: { rho: 2.71, dt: 47.6 }, 3: { rho: 2.87, dt: 43.5 } };
+  const RHO_F = 1.0, DT_F = 189;
+
+  /** PEF thresholds (b/e): sandstone ≈ 1.8, dolomite ≈ 3.1, limestone ≈ 5.1. */
+  function lithFromPEF(pef, p) {
+    if (!Number.isFinite(pef)) return -1;
+    return pef < p.pefSandMax ? LITH.SAND : pef < p.pefDoloMax ? LITH.DOLO : LITH.LIME;
+  }
+
+  /** Apparent matrix density from density–neutron (neutron in limestone units). */
+  function rhoMaa(rhob, nphi) {
+    if (!Number.isFinite(rhob) || !Number.isFinite(nphi)) return NaN;
+    const phiD = (2.71 - rhob) / (2.71 - RHO_F);
+    const phi = Math.min(0.45, Math.max(0, (phiD + nphi) / 2));
+    return (rhob - phi * RHO_F) / (1 - phi);
+  }
+  function lithFromND(rhob, nphi) {
+    const r = rhoMaa(rhob, nphi);
+    if (!Number.isFinite(r)) return -1;
+    return r < 2.68 ? LITH.SAND : r < 2.78 ? LITH.LIME : LITH.DOLO;
+  }
+
+  /** Density–sonic: choose the matrix whose density and sonic porosities agree best. */
+  function lithFromDS(rhob, dt) {
+    if (!Number.isFinite(rhob) || !Number.isFinite(dt)) return -1;
+    let best = -1, err = Infinity;
+    for (const k of [1, 2, 3]) {
+      const m = MATRIX[k];
+      const e = Math.abs((m.rho - rhob) / (m.rho - RHO_F) - (dt - m.dt) / (DT_F - m.dt));
+      if (e < err) { err = e; best = k; }
+    }
+    return best;
+  }
+
+  /** Porosity for a clean sample of known lithology from the best available logs. */
+  function porosity(lith, rhob, nphi, dt) {
+    const m = MATRIX[lith] || MATRIX[1];
+    const phiD = Number.isFinite(rhob) ? (m.rho - rhob) / (m.rho - RHO_F) : NaN;
+    let phiN = NaN;
+    if (Number.isFinite(nphi)) phiN = lith === LITH.SAND ? nphi + 0.04 * (1 - nphi) : lith === LITH.DOLO ? (nphi - 0.02) / 1.2 : nphi;
+    let phi;
+    if (Number.isFinite(phiD) && Number.isFinite(phiN)) phi = Math.sqrt((phiD * phiD + phiN * phiN) / 2);
+    else if (Number.isFinite(phiD)) phi = phiD;
+    else if (Number.isFinite(dt)) phi = (dt - m.dt) / (DT_F - m.dt);
+    else phi = phiN;
+    return Number.isFinite(phi) ? Math.min(0.5, Math.max(0, phi)) : NaN;
+  }
+
+  /** Classify every sample. Returns {lith[], phi[], method, available, agreement}. */
+  function classifyLithology(logs, vsh, p) {
+    const n = vsh.length;
+    const has = k => logs && logs[k] && logs[k].some(Number.isFinite);
+    const avail = { PEF: has('PEF'), ND: has('RHOB') && has('NPHI'), DS: has('RHOB') && has('DT') };
+    const lith = new Uint8Array(n), phi = new Float64Array(n).fill(NaN);
+    const any = avail.PEF || avail.ND || avail.DS;
+    let agree = 0, voted = 0;
+    const method = p.lithMethod || 'auto';
+    for (let i = 0; i < n; i++) {
+      if (vsh[i] >= p.vshCutoff) { lith[i] = LITH.SHALE; continue; }
+      const L = logs || {};
+      const v = { PEF: avail.PEF ? lithFromPEF(L.PEF[i], p) : -1, ND: avail.ND ? lithFromND(L.RHOB[i], L.NPHI[i]) : -1, DS: avail.DS ? lithFromDS(L.RHOB[i], L.DT[i]) : -1 };
+      let c = -1;
+      if (method === 'gr' || !any) c = LITH.SAND;
+      else if (method !== 'auto') c = v[method];
+      else {
+        const votes = [v.PEF, v.ND, v.DS].filter(x => x > 0);
+        if (votes.length) {
+          const cnt = {}; votes.forEach(x => (cnt[x] = (cnt[x] || 0) + 1));
+          const max = Math.max(...Object.values(cnt));
+          const top = Object.keys(cnt).filter(k => cnt[k] === max).map(Number);
+          c = top.length === 1 ? top[0] : [v.PEF, v.ND, v.DS].find(x => top.includes(x));
+          if (votes.length > 1) { voted++; if (max === votes.length) agree++; }
+        }
+      }
+      lith[i] = c > 0 ? c : LITH.SAND;
+      if (logs) phi[i] = porosity(lith[i], L.RHOB && L.RHOB[i], L.NPHI && L.NPHI[i], L.DT && L.DT[i]);
+    }
+    return { lith, phi, available: avail, method: !any ? 'gr' : method, agreement: voted ? agree / voted : null };
+  }
+
+  /** Is a clean sample reservoir? Sandstone always; carbonates by the user's rule. */
+  function isReservoir(lith, phi, p) {
+    if (lith === LITH.SHALE) return false;
+    if (lith === LITH.SAND) return true;
+    if (p.carbRule === 'reservoir') return true;
+    if (p.carbRule === 'tight') return false;
+    return Number.isFinite(phi) ? phi >= p.carbPhiCut : true;   // 'porosity'
   }
 
   /* ------------------------------------------------------------------ */
@@ -248,7 +401,11 @@
     step: 0.5,              // m – resampling interval
     grClean: null, grShale: null,
     vshMethod: 'linear',
-    vshCutoff: 0.40,        // reservoir (sand) if Vsh < cutoff
+    vshCutoff: 0.40,        // clean rock if Vsh < cutoff
+    lithMethod: 'auto',     // auto | PEF | ND | DS | gr
+    carbRule: 'porosity',   // reservoir | tight | porosity
+    carbPhiCut: 0.08,       // carbonate reservoir if porosity ≥ this
+    pefSandMax: 2.5, pefDoloMax: 4.0,
     throw: 50,              // m
     maxThrow: null,         // m – triangle range (default 2× throw)
     nThrow: 160,
@@ -274,8 +431,12 @@
     const vsh = computeVsh(r.v, grClean, grShale, p.vshMethod);
     const cum = new Float64Array(vsh.length + 1);
     for (let i = 0; i < vsh.length; i++) cum[i + 1] = cum[i] + vsh[i];
-    const sand = vsh.map(v => v < p.vshCutoff);
-    return { z: r.z, gr: r.v, vsh, cum, sand, step, grClean, grShale, top: r.z[0], base: r.z[r.z.length - 1] };
+    const logs = {};
+    for (const [k, arr] of Object.entries(well.logs || {})) logs[k] = resampleNaN(well.depth, arr, r.z);
+    const L = classifyLithology(logs, vsh, p);
+    // "sand" = reservoir-quality rock (sandstone, or carbonate passing the user's rule)
+    const sand = vsh.map((v, i) => isReservoir(L.lith[i], L.phi[i], p));
+    return { z: r.z, gr: r.v, vsh, cum, sand, lith: L.lith, phi: L.phi, logs, lithInfo: L, step, grClean, grShale, top: r.z[0], base: r.z[r.z.length - 1] };
   }
 
   function buildZones(tops, grid) {
@@ -346,8 +507,11 @@
       }
     }
     const nValid = counts.SS + counts.SSh + counts.ShS + counts.ShSh;
+    const lc = [0, 0, 0, 0]; let tight = 0;
+    for (let i = i0; i <= i1; i++) { lc[grid.lith[i]]++; if (grid.lith[i] >= 2 && !grid.sand[i]) tight++; }
     const res = {
       zone: zone.name, top: zone.top, base: zone.base,
+      lithology: { shale: n ? lc[0] / n : 0, sand: n ? lc[1] / n : 0, lime: n ? lc[2] / n : 0, dolo: n ? lc[3] / n : 0, tightCarb: n ? tight / n : 0 },
       netToGross: n ? sandCount / n : 0,
       crest: crestIdx >= 0 ? grid.z[crestIdx] : null,
       juxtaposition: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, nValid ? v / nValid : 0])),
@@ -641,6 +805,55 @@
     return { well: { depth, gr }, tops, contact: 2232, throw: 60, hcType: 'gas', rhoW: 1.05, rhoHC: 0.23 };
   }
 
+
+  /** Synthetic Western-Desert-style mixed carbonate/clastic well with GR, RHOB, NPHI, PEF, DT. */
+  function demoCarbonate() {
+    let seed = 7730411;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const tops = [
+      { name: 'Abu Roash D', depth: 3120 },
+      { name: 'Abu Roash E', depth: 3262 },
+      { name: 'Abu Roash F', depth: 3352 },
+      { name: 'Abu Roash G', depth: 3368 },
+      { name: 'Bahariya', depth: 3480 },
+    ];
+    // per zone: probabilities [sand, lime, dolo, shale], mean bed thickness, porous-lime chance
+    const recipe = [
+      [[0.05, 0.25, 0, 0.70], 5, 0.3],   // overburden (Abu Roash C)
+      [[0.03, 0.72, 0.05, 0.20], 7, 0.35], // AR-D limestone
+      [[0.30, 0.10, 0, 0.60], 4, 0.3],   // AR-E shale with sand streaks
+      [[0.00, 0.92, 0, 0.08], 6, 0.05],  // AR-F tight limestone
+      [[0.50, 0.06, 0, 0.44], 5, 0.4],   // AR-G sand/shale
+      [[0.58, 0.00, 0, 0.42], 6, 0.4],   // Bahariya
+    ];
+    const depth = [], gr = [], rhob = [], nphi = [], pef = [], dt = [];
+    let z = 3080, bedBase = z, lith = 0, phi = 0;
+    while (z <= 3560) {
+      const zi = tops.filter(t => t.depth <= z).length;
+      if (z >= bedBase) {
+        const [pr, th, porous] = recipe[zi];
+        const r = rnd();
+        lith = r < pr[0] ? 1 : r < pr[0] + pr[1] ? 2 : r < pr[0] + pr[1] + pr[2] ? 3 : 0;
+        phi = lith === 1 ? 0.13 + 0.10 * rnd() : lith >= 2 ? (rnd() < porous ? 0.10 + 0.08 * rnd() : 0.02 + 0.04 * rnd()) : 0;
+        bedBase = z + th * (0.4 + rnd() * 1.2);
+      }
+      const e = () => rnd() - 0.5;
+      let g, rb, nn, pe, d;
+      if (lith === 0) { g = 105 + 25 * rnd(); rb = 2.50 + 0.06 * e(); nn = 0.33 + 0.06 * e(); pe = 3.2 + 0.3 * e(); d = 100 + 10 * e(); }
+      else {
+        const m = MATRIX[lith];
+        g = lith === 1 ? 32 + 14 * rnd() : 18 + 16 * rnd();       // both low GR
+        rb = m.rho - phi * (m.rho - RHO_F) + 0.02 * e();
+        nn = (lith === 1 ? phi - 0.04 * (1 - phi) : lith === 3 ? 0.02 + 1.2 * phi : phi) + 0.015 * e();
+        pe = (lith === 1 ? 1.85 : lith === 2 ? 5.05 : 3.1) + 0.25 * e();
+        d = m.dt + phi * (DT_F - m.dt) + 2 * e();
+      }
+      depth.push(Math.round(z * 10) / 10); gr.push(+g.toFixed(1)); rhob.push(+rb.toFixed(3)); nphi.push(+nn.toFixed(3)); pef.push(+pe.toFixed(2)); dt.push(+d.toFixed(1));
+      z += 0.5;
+    }
+    return { well: { depth, gr, logs: { RHOB: rhob, NPHI: nphi, PEF: pef, DT: dt } }, tops, contact: 3412, throw: 45, hcType: 'oil', rhoW: 1.08, rhoHC: 0.76, target: 'Abu Roash G' };
+  }
+
   return {
     G, FT, PSI_PER_BAR, DEFAULTS,
     parseDelimited, parseLAS, parseWellData, parseTops,
@@ -648,6 +861,7 @@
     burialConstant, faultPc, buoyancyGradient, sealClass,
     buildGrid, buildZones, alongFault, analyzeZone, buildTriangle, throwSensitivity, analyze,
     ALLAN_DEFAULTS, throwAt, reliefAt, buildAllan, cAt,
-    demoData,
+    LITH, LITH_NAMES, MATRIX, lithFromPEF, lithFromND, lithFromDS, rhoMaa, porosity, classifyLithology, isReservoir, normaliseCurve,
+    demoData, demoCarbonate,
   };
 });

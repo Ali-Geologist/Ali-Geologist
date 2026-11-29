@@ -102,3 +102,46 @@ test('Allan diagram: throw profiles, relief and tip leak', () => {
   assert.ok(R.allan.predictedHCCH < R.target.predictedHCCH);
   assert.ok(R.allan.limiting.throw < 60);
 });
+
+test('lithology classifiers separate sandstone, limestone, dolomite', () => {
+  const p = F.DEFAULTS;
+  assert.equal(F.lithFromPEF(1.8, p), F.LITH.SAND);
+  assert.equal(F.lithFromPEF(3.1, p), F.LITH.DOLO);
+  assert.equal(F.lithFromPEF(5.1, p), F.LITH.LIME);
+  for (const phi of [0.02, 0.1, 0.2, 0.3]) {
+    // points on the textbook lines (neutron in limestone units)
+    assert.equal(F.lithFromND(2.65 - 1.65 * phi, phi - 0.04 * (1 - phi)), F.LITH.SAND, 'Ss ' + phi);
+    assert.equal(F.lithFromND(2.71 - 1.71 * phi, phi), F.LITH.LIME, 'Ls ' + phi);
+    assert.equal(F.lithFromND(2.87 - 1.87 * phi, 0.02 + 1.2 * phi), F.LITH.DOLO, 'Dol ' + phi);
+    assert.equal(F.lithFromDS(2.65 - 1.65 * phi, 55.5 + phi * (189 - 55.5)), F.LITH.SAND);
+    assert.equal(F.lithFromDS(2.71 - 1.71 * phi, 47.6 + phi * (189 - 47.6)), F.LITH.LIME);
+    near(F.porosity(F.LITH.LIME, 2.71 - 1.71 * phi, phi, NaN), phi, 1e-9, 'Ls porosity');
+  }
+  const q = Object.assign({}, p, { carbRule: 'porosity', carbPhiCut: 0.08 });
+  assert.equal(F.isReservoir(F.LITH.LIME, 0.04, q), false);
+  assert.equal(F.isReservoir(F.LITH.LIME, 0.12, q), true);
+  assert.equal(F.isReservoir(F.LITH.LIME, 0.12, Object.assign({}, q, { carbRule: 'tight' })), false);
+  assert.equal(F.isReservoir(F.LITH.SAND, 0.02, q), true);
+});
+
+test('multi-curve LAS: RHOZ/TNPH/PEFZ/DTCO read, nulls kept as NaN, units normalised', () => {
+  const txt = fs.readFileSync(path.join(__dirname, '..', 'data', 'demo_carbonate_well.las'), 'utf8');
+  const w = F.parseWellData(txt, 'x.las');
+  assert.deepEqual(Object.keys(w.logs).sort(), ['DT', 'NPHI', 'PEF', 'RHOB']);
+  assert.equal(w.logs.RHOB.length, w.depth.length);
+  assert.ok(w.logs.RHOB.some(v => Number.isNaN(v)));
+  assert.deepEqual(F.normaliseCurve('NPHI', [25, 30]), [0.25, 0.3]);
+  near(F.normaliseCurve('RHOB', [2450])[0], 2.45, 1e-12);
+});
+
+test('carbonate demo: low-GR limestone is recognised and tight limestone is not reservoir', () => {
+  const d = F.demoCarbonate();
+  const P = { throw: d.throw, contact: d.contact, rhoW: d.rhoW, rhoHC: d.rhoHC, hcType: 'oil', targetZone: d.target };
+  const R = F.analyze(d.well, d.tops, P);
+  const arF = R.zoneResults.find(z => z.zone === 'Abu Roash F');
+  assert.ok(arF.lithology.lime > 0.6, 'AR-F mostly limestone');
+  assert.ok(R.grid.lithInfo.agreement > 0.85);
+  const grOnly = F.analyze(d.well, d.tops, Object.assign({}, P, { lithMethod: 'gr' }));
+  const tight = F.analyze(d.well, d.tops, Object.assign({}, P, { carbRule: 'tight' }));
+  assert.ok(tight.target.juxtaposition.SS < grOnly.target.juxtaposition.SS, 'fewer reservoir/reservoir windows');
+});

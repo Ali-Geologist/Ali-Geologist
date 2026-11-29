@@ -50,12 +50,12 @@
   /* ---------------- Theme ---------------- */
   const LIGHT = {
     surface: '#ffffff', text: '#1d2433', text2: '#5b6474', grid: '#e6e8ee', axis: '#9aa1ad',
-    sand: '#e9c46a', shale: '#8a8f99', blue: '#257de0', orange: '#f47230', aqua: '#00a889', violet: '#6a4ce2',
+    sand: '#e9c46a', shale: '#8a8f99', lime: '#7fb2e5', limeTight: '#3f6fa8', dolo: '#a98bd6', blue: '#257de0', orange: '#f47230', aqua: '#00a889', violet: '#6a4ce2',
     red: '#d6403a', green: '#2e9e4f', amber: '#f2a600', top: '#3a3f4b', contact: '#257de0', neutral: '#cfd3da', neutral2: '#a9aeb8',
   };
   const DARK = {
     surface: '#161b26', text: '#e8ebf1', text2: '#9aa3b2', grid: '#273042', axis: '#5d677a',
-    sand: '#d9b356', shale: '#7d8492', blue: '#338ced', orange: '#e76624', aqua: '#00a888', violet: '#9887ef',
+    sand: '#d9b356', shale: '#7d8492', lime: '#6aa3dc', limeTight: '#3b6aa3', dolo: '#9a7ccf', blue: '#338ced', orange: '#e76624', aqua: '#00a888', violet: '#9887ef',
     red: '#eb6263', green: '#0aac23', amber: '#d28e05', top: '#c9cfda', contact: '#338ced', neutral: '#3a4253', neutral2: '#596276',
   };
   function currentTheme() {
@@ -109,69 +109,165 @@
   /* ======================================================================== */
   /* Well log panel: GR + Vsh tracks with formation tops and contact           */
   /* ======================================================================== */
+  /** Colour of the lithology column for sample i. */
+  function lithColor(g, i, th) {
+    const l = g.lith ? g.lith[i] : (g.sand[i] ? 1 : 0);
+    if (l === 0) return th.shale;
+    if (l === 1) return th.sand;
+    if (l === 3) return g.sand[i] ? th.dolo : th.limeTight;
+    return g.sand[i] ? th.lime : th.limeTight;
+  }
+
+  /** Lithology label of grid sample i (e.g. "Limestone, tight, φ 4%"). */
+  function lithName(g, i) {
+    if (i == null || i < 0 || !g.lith) return '—';
+    const l = g.lith[i];
+    let s = FSA.LITH_NAMES[l];
+    if (l >= 2 && !g.sand[i]) s += ', tight';
+    if (l > 0 && Number.isFinite(g.phi[i])) s += ', φ ' + Math.round(g.phi[i] * 100) + '%';
+    return s;
+  }
+
   function drawLog(canvas, R, opts, th, size) {
     th = th || currentTheme();
     const W = size ? size.w : (canvas.parentElement.clientWidth - 12) || 360;
     const H = size ? size.h : opts.height || 620;
     const ctx = setup(canvas, W, H, size && size.scale);
     ctx.fillStyle = th.surface; ctx.fillRect(0, 0, W, H);
-    const g = R.grid, u = opts.units;
-    const m = { l: 56, r: 10, t: 46, b: 26 };
+    const g = R.grid, u = opts.units, L = g.logs || {};
+    const has = k => L[k] && L[k].some(Number.isFinite);
+    const m = { l: 56, r: 10, t: 76, b: 26 };
     const litW = 26;
-    const trackW = (W - m.l - m.r - litW - 16) / 2;
-    const x0 = m.l, x1 = x0 + trackW + 8, x2 = x1 + trackW + 8;
+    const tracks = ['GR', 'VSH'];
+    if (has('RHOB') || has('NPHI')) tracks.push('ND');
+    if (has('PEF')) tracks.push('PEF');
+    if (has('DT')) tracks.push('DT');
+    const trackW = (W - m.l - m.r - litW - 8 * tracks.length) / tracks.length;
+    const tx = k => m.l + k * (trackW + 8);
+    const xLit = tx(tracks.length);
     const yOf = z => m.t + ((z - g.top) / (g.base - g.top)) * (H - m.t - m.b);
-    title(ctx, 'Well log & formation tops', 8, 18, th);
+    const y0 = m.t, y1 = H - m.b;
+    title(ctx, 'Well logs, lithology & formation tops', 8, 18, th);
+    const bold = '600 11px Inter, system-ui, sans-serif';
 
-    // depth axis
+    // depth grid
     ctx.strokeStyle = th.grid; ctx.lineWidth = 1;
     niceTicks(u.d(g.top), u.d(g.base), 8).forEach(t => {
       const y = yOf(u.dInv(t));
-      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(W - m.r, y); ctx.stroke();
-      text(ctx, fmt(t, 0), x0 - 6, y + 4, th.text2, 'right');
+      ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(W - m.r, y); ctx.stroke();
+      text(ctx, fmt(t, 0), m.l - 6, y + 4, th.text2, 'right');
     });
     text(ctx, 'Depth (' + u.dl + ')', 8, H - 8, th.text2);
 
-    // Track headers
-    const grMin = 0, grMax = Math.max(150, Math.ceil(Math.max(...g.gr) / 10) * 10);
-    text(ctx, 'GR (API)', x0 + trackW / 2, 34, th.text, 'center', 'alphabetic', '600 11px Inter, system-ui, sans-serif');
-    text(ctx, grMin, x0, m.t - 4, th.text2, 'left');
-    text(ctx, grMax, x0 + trackW, m.t - 4, th.text2, 'right');
-    text(ctx, 'Vsh', x1 + trackW / 2, 34, th.text, 'center', 'alphabetic', '600 11px Inter, system-ui, sans-serif');
-    text(ctx, '0', x1, m.t - 4, th.text2, 'left');
-    text(ctx, '1', x1 + trackW, m.t - 4, th.text2, 'right');
-    text(ctx, 'Lith', x2 + litW / 2, 34, th.text, 'center', 'alphabetic', '600 11px Inter, system-ui, sans-serif');
+    const curve = (arr, x0, lo, hi, color, dash, width) => {
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, trackW, y1 - y0); ctx.clip();
+      ctx.strokeStyle = color; ctx.lineWidth = width || 1.2; ctx.setLineDash(dash || []); ctx.beginPath();
+      let pen = false;
+      g.z.forEach((z, i) => {
+        const v = arr[i];
+        if (!Number.isFinite(v)) { pen = false; return; }
+        const x = x0 + ((v - lo) / (hi - lo)) * trackW, y = yOf(z);
+        pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
+      });
+      ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+    };
+    const header = (x0, name, lo, hi, color, row) => {
+      const yy = row ? 60 : 40;
+      text(ctx, name, x0 + trackW / 2, yy, color || th.text, 'center', 'alphabetic', bold);
+      text(ctx, String(lo), x0, yy + 9, th.text2, 'left', 'alphabetic', '9px Inter, system-ui, sans-serif');
+      text(ctx, String(hi), x0 + trackW, yy + 9, th.text2, 'right', 'alphabetic', '9px Inter, system-ui, sans-serif');
+    };
+    const vline = (x, color) => { ctx.setLineDash([3, 3]); ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); ctx.setLineDash([]); };
 
-    // GR cutoffs
-    const gx = v => x0 + ((v - grMin) / (grMax - grMin)) * trackW;
-    ctx.setLineDash([3, 3]); ctx.strokeStyle = th.axis;
-    [g.grClean, g.grShale].forEach(v => { ctx.beginPath(); ctx.moveTo(gx(v), m.t); ctx.lineTo(gx(v), H - m.b); ctx.stroke(); });
-    ctx.setLineDash([]);
+    tracks.forEach((t, k) => {
+      const x0 = tx(k);
+      if (t === 'GR') {
+        const grMax = Math.max(150, Math.ceil(Math.max(...g.gr) / 10) * 10);
+        header(x0, 'GR (API)', 0, grMax, th.green);
+        const gx = v => x0 + (v / grMax) * trackW;
+        vline(gx(g.grClean), th.axis); vline(gx(g.grShale), th.axis);
+        curve(g.gr, x0, 0, grMax, th.green);
+      } else if (t === 'VSH') {
+        header(x0, 'Vsh', 0, 1);
+        for (let i = 0; i < g.z.length; i++) {
+          const y = yOf(g.z[i]), h = Math.max(1, yOf(g.z[i] + g.step) - y + 0.5);
+          ctx.fillStyle = g.lith && g.lith[i] ? lithColor(g, i, th) : th.neutral;
+          ctx.fillRect(x0, y, g.vsh[i] * trackW, h);
+        }
+        vline(x0 + opts.vshCutoff * trackW, th.red);
+      } else if (t === 'ND') {
+        if (has('RHOB')) { header(x0, 'RHOB (g/cc)', 1.95, 2.95, th.red); curve(L.RHOB, x0, 1.95, 2.95, th.red); }
+        if (has('NPHI')) { header(x0, 'NPHI (v/v, LS)', 0.45, -0.15, th.blue, 1); curve(L.NPHI, x0, 0.45, -0.15, th.blue, [4, 2]); }
+      } else if (t === 'PEF') {
+        header(x0, 'PEF (b/e)', 0, 10, th.violet);
+        const px = v => x0 + (v / 10) * trackW;
+        vline(px(R.params.pefSandMax), th.sand); vline(px(R.params.pefDoloMax), th.lime);
+        text(ctx, 'Ss', px(1.0), 68, th.text2, 'center', 'alphabetic', '9px Inter, system-ui, sans-serif');
+        text(ctx, 'Ls', px(6.5), 68, th.text2, 'center', 'alphabetic', '9px Inter, system-ui, sans-serif');
+        curve(L.PEF, x0, 0, 10, th.violet);
+      } else if (t === 'DT') {
+        header(x0, 'DT (µs/ft)', 140, 40, th.orange);
+        curve(L.DT, x0, 140, 40, th.orange);
+      }
+      ctx.strokeStyle = th.axis; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, y0 + 0.5, trackW, y1 - y0);
+    });
 
-    // Vsh fill & lithology column
+    // lithology column
+    text(ctx, 'Lith', xLit + litW / 2, 40, th.text, 'center', 'alphabetic', bold);
     for (let i = 0; i < g.z.length; i++) {
       const y = yOf(g.z[i]), h = Math.max(1, yOf(g.z[i] + g.step) - y + 0.5);
-      ctx.fillStyle = g.sand[i] ? th.sand : th.neutral;
-      ctx.fillRect(x1, y, g.vsh[i] * trackW, h);
-      ctx.fillStyle = g.sand[i] ? th.sand : th.shale;
-      ctx.fillRect(x2, y, litW, h);
+      ctx.fillStyle = lithColor(g, i, th);
+      ctx.fillRect(xLit, y, litW, h);
     }
-    // Vsh cutoff line
-    const cx = x1 + opts.vshCutoff * trackW;
-    ctx.setLineDash([3, 3]); ctx.strokeStyle = th.red; ctx.beginPath(); ctx.moveTo(cx, m.t); ctx.lineTo(cx, H - m.b); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = th.axis; ctx.strokeRect(xLit + 0.5, y0 + 0.5, litW, y1 - y0);
 
-    // GR curve
-    ctx.strokeStyle = th.green; ctx.lineWidth = 1.2; ctx.beginPath();
-    g.z.forEach((z, i) => { const x = gx(g.gr[i]), y = yOf(z); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.stroke();
-
-    // frames
-    ctx.strokeStyle = th.axis; ctx.lineWidth = 1;
-    [[x0, trackW], [x1, trackW], [x2, litW]].forEach(([x, w]) => ctx.strokeRect(x + 0.5, m.t + 0.5, w, H - m.t - m.b));
-
-    // tops & contact
-    drawTops(ctx, R, yOf, x0, x2 + litW, th, u);
+    drawTops(ctx, R, yOf, m.l, xLit + litW, th, u);
     return { yOf, m, W, H };
+  }
+
+  /* ======================================================================== */
+  /* Lithology crossplot (density–neutron, or PEF–density / sonic–density)      */
+  /* ======================================================================== */
+  function crossplotConfig(R, th) {
+    const g = R.grid, L = g.logs || {};
+    const has = k => L[k] && L[k].some(Number.isFinite);
+    const clean = (arr, l) => Array.from(g.z, (_, i) => (g.lith[i] === l ? arr[i] : NaN));
+    const series = (xs, ys) => [
+      { name: 'Sandstone', x: clean(xs, 1), y: clean(ys, 1), color: th.sand, type: 'points', r: 2.2 },
+      { name: 'Limestone', x: clean(xs, 2), y: clean(ys, 2), color: th.lime, type: 'points', r: 2.2 },
+      { name: 'Dolomite', x: clean(xs, 3), y: clean(ys, 3), color: th.dolo, type: 'points', r: 2.2 },
+      { name: 'Shale', x: clean(xs, 0), y: clean(ys, 0), color: th.shale, type: 'points', r: 1.6 },
+    ];
+    const phis = Array.from({ length: 41 }, (_, k) => k * 0.01);
+    if (has('RHOB') && has('NPHI')) {
+      const line = (name, n, rho, color) => ({ name: '', x: phis.map(n), y: phis.map(rho), color, width: 1.5, dash: [5, 3] });
+      return {
+        title: 'Density–neutron crossplot', subtitle: 'Neutron in limestone units · dashed: Ss / Ls / Dol lines (fresh water)',
+        xRange: [-0.15, 0.45], yRange: [1.95, 2.95], depth: true, xLabel: 'NPHI (v/v, limestone units)', yLabel: 'RHOB (g/cc)', yDec: 2,
+        series: series(L.NPHI, L.RHOB).concat([
+          line('', f => f - 0.04 * (1 - f), f => 2.65 - 1.65 * f, th.sand),
+          line('', f => f, f => 2.71 - 1.71 * f, th.lime),
+          line('', f => 0.02 + 1.2 * f, f => 2.87 - 1.87 * f, th.dolo),
+        ]),
+      };
+    }
+    if (has('PEF') && has('RHOB')) {
+      return {
+        title: 'PEF–density crossplot', subtitle: 'Sandstone ≈ 1.8 · dolomite ≈ 3.1 · limestone ≈ 5.1 b/e',
+        xRange: [0, 7], yRange: [1.95, 2.95], depth: true, xLabel: 'PEF (b/e)', yLabel: 'RHOB (g/cc)', yDec: 2,
+        series: series(L.PEF, L.RHOB),
+        vLines: [{ x: R.params.pefSandMax, color: th.sand }, { x: R.params.pefDoloMax, color: th.lime }],
+      };
+    }
+    if (has('DT') && has('RHOB')) {
+      const line = (dt, rho, color) => ({ name: '', x: phis.map(f => dt + f * (189 - dt)), y: phis.map(f => rho - f * (rho - 1)), color, width: 1.5, dash: [5, 3] });
+      return {
+        title: 'Sonic–density crossplot', subtitle: 'Dashed: Wyllie Ss / Ls / Dol lines',
+        xRange: [40, 130], yRange: [1.95, 2.95], depth: true, xLabel: 'DT (µs/ft)', yLabel: 'RHOB (g/cc)', yDec: 2,
+        series: series(L.DT, L.RHOB).concat([line(55.5, 2.65, th.sand), line(47.6, 2.71, th.lime), line(43.5, 2.87, th.dolo)]),
+      };
+    }
+    return null;
   }
 
   function drawTops(ctx, R, yOf, xa, xb, th, u, noLabels) {
@@ -240,7 +336,7 @@
     const lx = m.l - 30;
     for (let i = 0; i < g.z.length; i++) {
       const y = yOf(g.z[i]), h = Math.max(1, yOf(g.z[i] + g.step) - y + 0.5);
-      ctx.fillStyle = g.sand[i] ? th.sand : th.shale;
+      ctx.fillStyle = lithColor(g, i, th);
       ctx.fillRect(lx, y, 22, h);
     }
     ctx.strokeStyle = th.axis; ctx.strokeRect(lx + 0.5, m.t + 0.5, 22, ph);
@@ -338,13 +434,15 @@
         const idx = i * T.nT + j;
         const jx = T.juxt[idx];
         if (!jx) return null;
-        const names = ['', 'Sand / Sand', 'FW sand / HW shale', 'FW shale / HW sand', 'Shale / Shale'];
+        const names = ['', 'Reservoir / Reservoir', 'FW reservoir / HW seal', 'FW seal / HW reservoir', 'Seal / Seal'];
         const sgr = T.sgr[idx];
         return [
           ['Footwall depth', fmt(u.d(g.z[i]), 1) + ' ' + u.dl],
           ['Throw', fmt(u.d(T.throws[j]), 1) + ' ' + u.dl],
           ['HW depth', fmt(u.d(g.z[i] - T.throws[j]), 1) + ' ' + u.dl],
           ['Juxtaposition', names[jx]],
+          ['FW lithology', lithName(g, i)],
+          ['HW lithology', lithName(g, i - Math.round(T.throws[j] / g.step))],
           ['SGR', fmt(sgr, 1) + ' %'],
           ['Seal class', FSA.sealClass(sgr, R.params)],
         ];
@@ -486,8 +584,8 @@
       ctx.fillStyle = typeof c === 'string' ? c : rgb(c); ctx.fillRect(lx, ly - 9, 12, 10);
       text(ctx, lab, lx + 16, ly, th.text2); lx += 16 + ctx.measureText(lab).width + 14;
     };
-    if (mode === 'juxt') { item(th.orange, 'Sand/sand'); item(th.sand, 'FW sand/HW shale'); item(th.aqua, 'FW shale/HW sand'); item(th.neutral2, 'Shale/shale'); }
-    else if (mode === 'leak') { item(th.red, 'Leaks (ΔP ≥ AFPD)'); item(th.green, 'Seals (ΔP < AFPD)'); item(th.sand, 'Sand/sand, other zone or below FWL'); item(th.neutral, 'No sand/sand'); }
+    if (mode === 'juxt') { item(th.orange, 'Reservoir/reservoir'); item(th.sand, 'FW res./HW seal'); item(th.aqua, 'FW seal/HW res.'); item(th.neutral2, 'Seal/seal'); }
+    else if (mode === 'leak') { item(th.red, 'Leaks (ΔP ≥ AFPD)'); item(th.green, 'Seals (ΔP < AFPD)'); item(th.sand, 'Res./res., other zone or below FWL'); item(th.neutral, 'No res./res.'); }
     else {
       const cbW = Math.min(260, pw - 60);
       for (let k = 0; k < cbW; k++) { ctx.fillStyle = rgb(sc(opts.sgrMin + (k / cbW) * (opts.sgrMax - opts.sgrMin))); ctx.fillRect(lx + k, ly - 9, 1.5, 10); }
@@ -505,9 +603,9 @@
         const rows = [['Distance', fmt(u.d(A.xs[j]), 0) + ' ' + u.dl], ['Depth', fmt(u.d(z), 1) + ' ' + u.dl], ['Throw', fmt(u.d(A.throws[j]), 1) + ' ' + u.dl]];
         if (!jx) return rows.concat([['', 'Outside logged interval']]);
         const zn = k => (k >= 0 && R.zones[A.zoneOf[k]] ? R.zones[A.zoneOf[k]].name : '—');
-        const names = ['', 'Sand / Sand', 'FW sand / HW shale', 'FW shale / HW sand', 'Shale / Shale'];
+        const names = ['', 'Reservoir / Reservoir', 'FW reservoir / HW seal', 'FW seal / HW reservoir', 'Seal / Seal'];
         const pc = FSA.faultPc(A.sgr[idx], FSA.cAt(z, p), p.calibA);
-        return rows.concat([['FW unit', zn(A.fwIdx[idx])], ['HW unit', zn(A.hwIdx[idx])], ['Juxtaposition', names[jx]], ['SGR', fmt(A.sgr[idx], 1) + ' %'], ['Fault Pc', fmt(u.p(pc)) + ' ' + u.pl]]);
+        return rows.concat([['FW unit', zn(A.fwIdx[idx])], ['HW unit', zn(A.hwIdx[idx])], ['Juxtaposition', names[jx]], ['FW lithology', lithName(g, A.fwIdx[idx])], ['HW lithology', lithName(g, A.hwIdx[idx])], ['SGR', fmt(A.sgr[idx], 1) + ' %'], ['Fault Pc', fmt(u.p(pc)) + ' ' + u.pl]]);
       },
     };
   }
@@ -679,5 +777,5 @@
     canvas.addEventListener('touchend', () => (tip.hidden = true));
   }
 
-  root.Plots = { PALETTES, colorScale, LIGHT, DARK, currentTheme, drawLog, drawTriangle, drawAllan, drawXY, bindHover, fmt, hexToRgb };
+  root.Plots = { PALETTES, colorScale, LIGHT, DARK, currentTheme, drawLog, drawTriangle, drawAllan, drawXY, crossplotConfig, lithColor, lithName, bindHover, fmt, hexToRgb };
 })(typeof self !== 'undefined' ? self : this);

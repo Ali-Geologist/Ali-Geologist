@@ -8,6 +8,39 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const VSH_NAMES = { linear: 'Linear IGR', larionovTertiary: 'Larionov (Tertiary rocks)', larionovOlder: 'Larionov (older rocks)', clavier: 'Clavier', stieber: 'Stieber' };
 
+  const LITH_METHOD = { auto: 'Auto (vote of PEF, density–neutron and density–sonic)', PEF: 'PEF thresholds', ND: 'Density–neutron apparent matrix density', DS: 'Density–sonic porosity agreement', gr: 'GR only (all clean rock treated as sandstone)' };
+  const CARB_RULE = { porosity: 'reservoir only if porosity ≥ cut-off', tight: 'non-reservoir (tight)', reservoir: 'always reservoir' };
+
+  function lithMix(z) {
+    const L = z.lithology; if (!L) return '—';
+    return [L.sand, L.lime, L.dolo, L.shale].map(v => Math.round(v * 100)).join(' / ');
+  }
+
+  function lithSummaryHTML(R, u, th) {
+    const g = R.grid, I = g.lithInfo, p = R.params;
+    const n = [0, 0, 0, 0]; let tight = 0, clean = 0;
+    for (let i = 0; i < g.z.length; i++) { n[g.lith[i]]++; if (g.lith[i] >= 2 && !g.sand[i]) tight++; if (g.lith[i]) clean++; }
+    const pct = v => Math.round((v / g.z.length) * 100) + '%';
+    const sw = c => `<span class="lith-sw" style="background:${c}"></span>`;
+    return `<h3>Lithology summary</h3><p class="hint">Method: ${LITH_METHOD[I.method]}${I.agreement != null ? ` · methods agree on ${Math.round(I.agreement * 100)}% of clean samples` : ''}.<br>Carbonates: ${CARB_RULE[p.carbRule]}${p.carbRule === 'porosity' ? ' (' + Math.round(p.carbPhiCut * 100) + '%)' : ''}.</p>
+      <table class="results">${[[th.sand, 'Sandstone', n[1]], [th.lime, 'Limestone', n[2]], [th.dolo, 'Dolomite', n[3]], [th.limeTight, '…of which tight carbonate', tight], [th.shale, 'Shale', n[0]]]
+        .map(([c, lab, v]) => `<tr><td>${sw(c)}${lab}</td><td style="text-align:right">${pct(v)}</td></tr>`).join('')}</table>`;
+  }
+
+  function lithText(R, u) {
+    const g = R.grid, I = g.lithInfo, p = R.params, t = R.target;
+    if (I.method === 'gr') {
+      const logs = ['RHOB', 'NPHI', 'PEF', 'DT'].filter(k => g.logs[k]);
+      return logs.length ? 'Lithology was set to GR only, so all low-GR rock is treated as sandstone even though ' + logs.join(', ') + ' are available.' : 'Only a GR log was available, so all low-GR rock is treated as sandstone. If carbonates are present they will be counted as reservoir, which may over-predict sand-on-sand leak windows; adding density, neutron or PEF logs is recommended.';
+    }
+    const zl = R.zoneResults.filter((z, i) => !R.zones[i].overburden && z.lithology && (z.lithology.lime + z.lithology.dolo) > 0.15);
+    let s = `Clean (low-GR) intervals were split into sandstone, limestone and dolomite using the ${LITH_METHOD[I.method]} method${I.agreement != null ? `; the independent methods agree on ${Math.round(I.agreement * 100)} % of clean samples` : ''}. `;
+    s += zl.length ? `Carbonate-rich units: ${zl.map(z => `${esc(z.zone)} (${Math.round((z.lithology.lime + z.lithology.dolo) * 100)} % carbonate, ${Math.round(z.lithology.tightCarb * 100)} % tight)`).join('; ')}. ` : 'No formation contains more than 15 % carbonate. ';
+    s += `Carbonates were treated as ${CARB_RULE[p.carbRule]}${p.carbRule === 'porosity' ? ` (${Math.round(p.carbPhiCut * 100)} %)` : ''}. Tight carbonate juxtaposed against reservoir acts as a juxtaposition seal, while porous carbonate is a potential leak path or thief zone. Because SGR counts only clay, carbonate beds slipping past the fault add no shale to the gouge; carbonate-rich fault rock may still seal by cementation, which this method does not credit.`;
+    if (t.lithology) s += ` The target ${esc(t.zone)} is ${lithMix(t)} % sandstone / limestone / dolomite / shale.`;
+    return s;
+  }
+
   /* ---------------- interpretation text ---------------- */
   function verdictText(R, u) {
     const t = R.target, p = R.params;
@@ -73,6 +106,7 @@
     sens += 'Because throw decreases toward the fault tips, the lowest column along strike – not the value at the well – usually controls the trap, so the throw profile of the mapped fault should be checked against Figure 8 and the Allan diagram (Figures 3–4).';
     out.push(`<h3>7.5 Sensitivity to throw</h3><p>${sens}</p>`);
     out.push(`<h3>7.6 Fault-plane (Allan) analysis</h3><p>${allanText(R, u)}</p>`);
+    out.push(`<h3>7.7 Lithology: sandstone versus carbonate</h3><p>${lithText(R, u)}</p>`);
     return out.join('');
   }
 
@@ -99,6 +133,7 @@
     const pal = meta.palette || { palette: 'viridis', sgrMin: 0, sgrMax: 80 };
     const figs = {
       log: fig((c, s) => Plots.drawLog(c, R, { units: u, vshCutoff: p.vshCutoff }, th, s), 420, 720),
+      xplot: Plots.crossplotConfig(R, th) ? fig((c, s) => Plots.drawXY(c, Plots.crossplotConfig(R, th), th, s), 560, 460) : null,
       tri: fig((c, s) => Plots.drawTriangle(c, R, Object.assign({ units: u }, pal), th, s), 760, 720),
       allanJ: fig((c, s) => Plots.drawAllan(c, R, Object.assign({ units: u }, pal, { mode: 'juxt' }), th, s), 900, 640),
       allanL: fig((c, s) => Plots.drawAllan(c, R, Object.assign({ units: u }, pal, { mode: 'leak' }), th, s), 900, 640),
@@ -113,6 +148,7 @@
     const paramRows = [
       ['Well data', `${esc(meta.wellFile || '')} · ${R.grid.z.length} samples @ ${f(u.d(R.grid.step), 2)} ${u.dl} · ${f(u.d(R.grid.top), 1)}–${f(u.d(R.grid.base), 1)} ${u.dl}`],
       ['Vshale', `${VSH_NAMES[p.vshMethod]} · GR clean ${R.grid.grClean} API · GR shale ${R.grid.grShale} API · sand if Vsh < ${p.vshCutoff}`],
+      ['Lithology', `${LITH_METHOD[R.grid.lithInfo.method]} · logs: ${['GR'].concat(['RHOB', 'NPHI', 'PEF', 'DT'].filter(k => R.grid.logs[k])).join(', ')} · carbonates ${CARB_RULE[p.carbRule]}${p.carbRule === 'porosity' ? ' (' + Math.round(p.carbPhiCut * 100) + ' %)' : ''}`],
       ['Formation tops', tops.map(z => `${esc(z.name)} ${f(u.d(z.top), 1)}`).join(' · ') || '—'],
       ['Fault throw', `${f(u.d(p.throw), 1)} ${u.dl} (triangle 0–${f(u.d(R.triangle.maxThrow), 0)} ${u.dl})`],
       ['Fluids', `${p.hcType} ρhc = ${p.rhoHC} g/cc · brine ρw = ${p.rhoW} g/cc · gradient ${f(u.p(R.gradient) / u.d(1), 4)} ${u.pl}/${u.dl}`],
@@ -121,7 +157,7 @@
       ['Calibration', `log₁₀AFPD = SGR/${p.calibA} − C; C = ${p.calibC != null ? p.calibC + ' (user)' : p.burialMode === 'fixed' && p.burialDepth ? FSA.burialConstant(p.burialDepth) + ' (max burial ' + f(u.d(p.burialDepth), 0) + ' ' + u.dl + ')' : '0.5 / 0.25 / 0 by depth (<3, 3–3.5, >3.5 km)'}`],
       ['SGR thresholds', `leak < ${p.sgrLeak} % · good seal ≥ ${p.sgrGood} %`],
     ];
-    const zoneRows = R.zoneResults.map((z, i) => R.zones[i].overburden ? '' : `<tr${i === R.targetIndex ? ' class="tg"' : ''}><td>${i === R.targetIndex ? '★ ' : ''}${esc(z.zone)}</td><td>${f(u.d(z.top), 1)}</td><td>${(z.netToGross * 100).toFixed(0)}%</td><td>${(z.juxtaposition.SS * 100).toFixed(0)}%</td><td>${z.minSGR == null ? '—' : f(z.minSGR, 1)}</td><td>${z.meanSGR == null ? '—' : f(z.meanSGR, 1)}</td><td>${z.predictedFWL == null ? '—' : f(u.d(z.predictedFWL), 1)}</td><td>${z.crest == null ? '—' : f(u.d(z.predictedHCCH), 0) + (z.fillsZone ? '+' : '')}</td><td>${esc(z.status)}</td></tr>`).join('');
+    const zoneRows = R.zoneResults.map((z, i) => R.zones[i].overburden ? '' : `<tr${i === R.targetIndex ? ' class="tg"' : ''}><td>${i === R.targetIndex ? '★ ' : ''}${esc(z.zone)}</td><td>${f(u.d(z.top), 1)}</td><td>${lithMix(z)}</td><td>${(z.netToGross * 100).toFixed(0)}%</td><td>${(z.juxtaposition.SS * 100).toFixed(0)}%</td><td>${z.minSGR == null ? '—' : f(z.minSGR, 1)}</td><td>${z.meanSGR == null ? '—' : f(z.meanSGR, 1)}</td><td>${z.predictedFWL == null ? '—' : f(u.d(z.predictedFWL), 1)}</td><td>${z.crest == null ? '—' : f(u.d(z.predictedHCCH), 0) + (z.fillsZone ? '+' : '')}</td><td>${esc(z.status)}</td></tr>`).join('');
 
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fault Seal Report – ${esc(meta.well)}</title>
@@ -167,6 +203,7 @@ ${meta.notes ? `<h3>Geologist's notes</h3><p>${esc(meta.notes).replace(/\n/g, '<
 <h2>3. Methodology</h2>
 <p>The fault is analysed with the one-dimensional "triangle" (juxtaposition) approach: the well's gamma-ray log is converted to shale volume, the same stratigraphy is placed in both fault walls, and for every footwall depth and throw the composition of the fault rock is estimated with the Shale Gouge Ratio algorithm.</p>
 <div class="eq">V<sub>sh</sub> from I<sub>GR</sub> = (GR − GR<sub>clean</sub>) / (GR<sub>shale</sub> − GR<sub>clean</sub>) &nbsp;—&nbsp; ${VSH_NAMES[p.vshMethod]}</div>
+<p>Low-GR rock can be sandstone or carbonate. Where density, neutron, PEF or sonic logs exist, each clean sample is classified: PEF &lt; ${p.pefSandMax} b/e sandstone, &gt; ${p.pefDoloMax} b/e limestone, dolomite between; density–neutron apparent matrix density ρ<sub>maa</sub> &lt; 2.68 sandstone, 2.68–2.78 limestone, &gt; 2.78 g/cc dolomite; density–sonic picks the matrix whose density and Wyllie sonic porosities agree. In Auto mode the methods vote. Sandstone is reservoir; limestone and dolomite are reservoir according to the selected rule. Porosity uses the matrix of the identified lithology.</p>
 <div class="eq">SGR = Σ (V<sub>sh,i</sub> · Δz<sub>i</sub>) / Throw × 100 % &nbsp;&nbsp;(Yielding, Freeman &amp; Needham 1997)</div>
 <div class="eq">log<sub>10</sub> AFPD [bar] = SGR / ${p.calibA} − C, &nbsp; C = 0.5 (&lt; 3 km), 0.25 (3–3.5 km), 0 (&gt; 3.5 km) &nbsp;&nbsp;(Yielding 2002; Bretan et al. 2003)</div>
 <div class="eq">ΔP<sub>fault</sub>(z) = (ρ<sub>w</sub> − ρ<sub>hc</sub>) · g · (z<sub>FWL</sub> − z) + ΔP<sub>aquifer</sub></div>
@@ -177,10 +214,11 @@ ${meta.notes ? `<h3>Geologist's notes</h3><p>${esc(meta.notes).replace(/\n/g, '<
 
 <h2 class="pb">4. Stratigraphy and juxtaposition</h2>
 <div class="row">
-  <figure style="flex:0 0 36%"><img src="${figs.log}" alt="Well log"><figcaption><b>Figure 1.</b> Gamma-ray, shale volume and lithology with formation tops${p.contact != null ? ' and water contact' : ''}.</figcaption></figure>
+  <figure style="flex:0 0 36%"><img src="${figs.log}" alt="Well log"><figcaption><b>Figure 1.</b> Well logs, shale volume and interpreted lithology (yellow sandstone, blue limestone, dark blue tight carbonate, purple dolomite, grey shale) with formation tops${p.contact != null ? ' and water contact' : ''}.</figcaption></figure>
   <figure><img src="${figs.tri}" alt="Triangle diagram"><figcaption><b>Figure 2.</b> Triangle diagram coloured by SGR (${esc((Plots.PALETTES[pal.palette] || {}).name || '')} palette). Solid lines: footwall tops; dashed: hanging-wall tops displaced by the throw; vertical line: interpreted throw ${f(u.d(p.throw), 0)} ${u.dl}.</figcaption></figure>
 </div>
-<table><thead><tr><th>Formation</th><th>Top (${u.dl})</th><th>N/G</th><th>Sand/sand</th><th>Min SGR %</th><th>Mean SGR %</th><th>Pred. FWL (${u.dl})</th><th>Pred. HCCH (${u.dl})</th><th>Status</th></tr></thead><tbody>${zoneRows}</tbody></table>
+${figs.xplot ? `<div class="row"><figure style="flex:0 0 55%"><img src="${figs.xplot}" alt="Lithology crossplot"><figcaption><b>Figure 2b.</b> Lithology crossplot of the logged interval; points coloured by the interpreted lithology.</figcaption></figure><div style="flex:1;font-size:9.5pt"><h3>Lithology</h3><p>${lithText(R, u)}</p></div></div>` : ''}
+<table><thead><tr><th>Formation</th><th>Top (${u.dl})</th><th>Ss/Ls/Dol/Sh %</th><th>N/G</th><th>Sand/sand</th><th>Min SGR %</th><th>Mean SGR %</th><th>Pred. FWL (${u.dl})</th><th>Pred. HCCH (${u.dl})</th><th>Status</th></tr></thead><tbody>${zoneRows}</tbody></table>
 <p class="small">Each formation screened as a potential reservoir at the interpreted throw (no contact applied except to the ★ target). "+" = column fills the zone to its base.</p>
 
 <h2 class="pb">5. Allan diagram (fault-plane juxtaposition)</h2>
@@ -204,6 +242,7 @@ ${discussion(R, u, meta)}
 
 <h2>8. Uncertainties and recommendations</h2>
 <ul>
+  <li><b>Lithology:</b> limestone/sandstone discrimination uses textbook matrix values and fresh-water filtrate; barite mud invalidates PEF, gas lowers density–neutron apparent matrix density, and the neutron is assumed to be in limestone units. Check against core, cuttings and mud logs.</li>
   <li><b>Vshale:</b> SGR is directly proportional to Vsh; GR-derived Vsh can be biased by radioactive feldspar/mica sands. Calibrate GR clean/shale with core or XRD, or compare against density–neutron Vsh.</li>
   <li><b>Throw profile:</b> the Allan diagram uses an idealised throw profile and structure; replace it with the throw profile and footwall/hanging-wall horizon depths mapped on seismic – the lowest-throw part of the fault usually controls the trap.</li>
   <li><b>Calibration:</b> the SGR–pressure relationship is empirical (scatter ± 0.5 log units). Use maximum burial depth for C and, where possible, calibrate against local pressure data (MDT/RFT across the fault) or known columns in the field.</li>
@@ -228,5 +267,5 @@ ${discussion(R, u, meta)}
 </body></html>`;
   }
 
-  root.Report = { build, verdictText, pressureText, discussion, allanText };
+  root.Report = { build, verdictText, pressureText, discussion, allanText, lithMix, lithSummaryHTML, lithText };
 })(typeof self !== 'undefined' ? self : this);

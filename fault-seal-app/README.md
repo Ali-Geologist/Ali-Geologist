@@ -10,6 +10,7 @@ so it can be packaged as an Android/iOS app with Capacitor later.
 | **Data loading** | LAS 2.0 or CSV/TXT (auto-detects DEPT/DEPTH/MD/TVD and GR columns, drops null values), depth in m or ft |
 | **Formation tops** | Editable table or CSV import (`name,depth`); choose the target reservoir |
 | **Fault & fluids** | Throw, gas/oil/custom density, brine density, optional GWC/OWC/FWL, optional aquifer ΔP offset |
+| **Lithology** | Optional RHOB, NPHI (limestone units), PEF and DT are read from the same file (units auto-normalised). Low-GR rock is split into sandstone / limestone / dolomite by PEF, density–neutron apparent matrix density, density–sonic, or an Auto vote. Carbonates count as reservoir always, never (tight) or only above a porosity cut-off. Density–neutron / PEF / sonic crossplot for QC |
 | **Petrophysics** | GR clean/shale (auto P5/P95), Vsh by Linear, Larionov (Tertiary/older), Clavier or Stieber, sand cut-off |
 | **Triangle plot** | SGR for every footwall depth × throw, with FW/HW tops, the contact and the current throw. 11 colour palettes (Viridis, Cividis, Magma, Leak→Seal, SGR classes, Greyscale…), reverse, SGR range, sand–sand-only mode |
 | **Allan diagram** | Fault-plane view along strike (Allan 1989): throw profile (elliptical, linear, constant or custom table), footwall structure (dome, tilted, flat) with along-strike dip; coloured by juxtaposition, SGR or leak risk (ΔP vs AFPD); finds the controlling leak point anywhere on the fault and the resulting FWL / column height |
@@ -39,7 +40,7 @@ You can also open `index.html` directly. Offline caching needs http(s).
 npm test                            # unit tests of the calculation engine
 npm start & npm run e2e             # browser end-to-end test (Playwright)
 ```
-The demo well (`data/demo_well.csv`, `.las`, `demo_tops.csv`) is **synthetic**. It is
+Two **synthetic** demo wells are included: a clastic Nile Delta style gas well (`data/demo_well.*`) and a mixed carbonate–clastic Western Desert style oil well with GR, RHOB, NPHI, PEF and DT (`data/demo_carbonate_well.*`). It is
 loosely styled on Nile Delta stratigraphy and is meant for testing only.
 
 ## Convert to a mobile app (next step)

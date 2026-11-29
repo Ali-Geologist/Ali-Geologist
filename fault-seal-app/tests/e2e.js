@@ -109,6 +109,25 @@ const URL = 'http://localhost:8765/index.html';
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   console.log('Mobile horizontal overflow:', overflow);
 
+  // carbonate demo + lithology
+  await page.click('[data-demo="carbonate"]');
+  await page.waitForTimeout(600);
+  console.log('Lith status:', await page.innerText('#lithStatus'));
+  await page.click('.tab[data-tab="log"]'); await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, '10-carb-log.png'), fullPage: true });
+  await page.click('.tab[data-tab="dash"]'); await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(out, '11-carb-dashboard.png'), fullPage: true });
+  await page.selectOption('#carbRule', 'tight'); await page.waitForTimeout(800);
+  console.log('Tight-carb SS bar:', (await page.innerText('#juxtBars')).split('\n').slice(0, 3).join(' '));
+  await page.click('.tab[data-tab="tri"]'); await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(out, '12-carb-triangle.png') });
+  await page.click('.tab[data-tab="report"]'); await page.click('#btnReport'); await page.waitForTimeout(600);
+  const carbHTML = await page.evaluate(() => document.getElementById('reportFrame').srcdoc);
+  require('fs').writeFileSync(path.join(out, 'carbonate_report.html'), carbHTML);
+  const rp2 = await browser.newPage(); await rp2.setContent(carbHTML);
+  await rp2.pdf({ path: path.join(out, 'carbonate_report.pdf'), format: 'A4', printBackground: true }); await rp2.close();
+  console.log('Carbonate report figures:', await page.frameLocator('#reportFrame').locator('img').count());
+
   // dark mode
   await page.click('#btnTheme');
   await page.click('.tab[data-tab="tri"]'); await page.waitForTimeout(250);

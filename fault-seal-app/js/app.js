@@ -76,7 +76,7 @@
       const txt = await readFile(file);
       const w = FSA.parseWellData(txt, file.name);
       const k = $('fileUnit').value === 'ft' ? FSA.FT : 1;
-      state.well = { depth: w.depth.map(d => d * k), gr: w.gr, format: w.format, name: file.name };
+      state.well = { depth: w.depth.map(d => d * k), gr: w.gr, logs: w.logs || {}, format: w.format, name: file.name };
       if (!$('wellName').value) $('wellName').value = file.name.replace(/\.[^.]+$/, '');
       // GR limits auto
       $('grClean').value = ''; $('grShale').value = '';
@@ -109,28 +109,30 @@
   };
 
   /* ---------------- demo ---------------- */
-  function loadDemo() {
-    const d = FSA.demoData();
+  function loadDemo(kind) {
+    const carb = kind === 'carbonate';
+    const d = carb ? FSA.demoCarbonate() : FSA.demoData();
     $('depthUnit').value = 'm'; setUnitLabels();
-    state.well = { depth: d.well.depth, gr: d.well.gr, format: 'Synthetic demo (DEPTH, GR)', name: 'DEMO-1 (synthetic)' };
+    state.well = { depth: d.well.depth, gr: d.well.gr, logs: d.well.logs || {}, format: carb ? 'Synthetic demo (DEPTH, GR, RHOB, NPHI, PEF, DT)' : 'Synthetic demo (DEPTH, GR)', name: carb ? 'DEMO-2 carbonate (synthetic)' : 'DEMO-1 (synthetic)' };
     state.tops = d.tops.map(t => ({ ...t }));
-    $('wellName').value = 'DEMO-1 (synthetic)';
+    $('wellName').value = state.well.name;
     $('faultName').value = 'F1 – bounding normal fault';
-    $('field').value = 'Demo – Nile Delta style';
+    $('field').value = carb ? 'Demo – Western Desert style' : 'Demo – Nile Delta style';
     $('throw').value = d.throw; $('maxThrow').value = '';
-    $('hcType').value = 'gas'; $('rhoHC').value = d.rhoHC; $('rhoW').value = d.rhoW;
+    $('hcType').value = d.hcType; $('rhoHC').value = d.rhoHC; $('rhoW').value = d.rhoW;
     $('hasContact').checked = true; $('contact').value = d.contact; toggleContact();
     $('grClean').value = ''; $('grShale').value = '';
-    $('targetZone').value = '';
+    $('lithMethod').value = 'auto'; $('carbRule').value = 'porosity'; $('carbPhiCut').value = 8;
     $('alLength').value = 3000; $('alProfile').value = 'elliptical'; $('alTip').value = 10;
     $('alStructure').value = 'dome'; $('alDip').value = 3; $('alCustomWrap').hidden = true;
-    renderTops(); updateWellStatus();
+    renderTops(); $('targetZone').value = d.target || ''; updateWellStatus();
     toast('Demo well loaded – synthetic data for testing only');
     run();
     closeMenu();
   }
-  $('btnDemo').onclick = loadDemo;
-  $('btnDemo2').onclick = loadDemo;
+  $('btnDemo').onclick = () => loadDemo('clastic');
+  $('btnDemo2').onclick = () => loadDemo('clastic');
+  document.querySelectorAll('[data-demo]').forEach(b => (b.onclick = () => loadDemo(b.dataset.demo)));
 
   /* ---------------- units ---------------- */
   function setUnitLabels() {
@@ -175,6 +177,8 @@
       pressureOffset: num('pOffset') == null ? 0 : u.pInv(num('pOffset')),
       grClean: num('grClean'), grShale: num('grShale'),
       vshMethod: $('vshMethod').value, vshCutoff: num('vshCutoff') ?? 0.4,
+      lithMethod: $('lithMethod').value, carbRule: $('carbRule').value, carbPhiCut: (num('carbPhiCut') ?? 8) / 100,
+      pefSandMax: num('pefSandMax') ?? 2.5, pefDoloMax: num('pefDoloMax') ?? 4,
       step: dm(num('step')) || 0.5,
       burialMode: $('burialMode').value, burialDepth: dm(num('burialDepth')),
       calibA: num('calibA') || 27, calibC: num('calibC'),
@@ -209,6 +213,7 @@
       state.result = FSA.analyze(state.well, tops, readParams());
       $('runMsg').textContent = 'Analysis updated in ' + Math.round(performance.now() - t0) + ' ms';
       $('emptyState').hidden = true;
+      updateLithStatus();
       showTab(state.tab);
       save();
       if (!silent) toast('Fault seal analysis complete');
@@ -222,6 +227,21 @@
     if (['depthUnit', 'hcType', 'hasContact', 'fileUnit'].includes(el.id) || el.closest('#topsTable')) return;
     el.addEventListener('change', schedule);
   });
+
+  function updateLithStatus() {
+    const R = state.result, el = $('lithStatus');
+    if (!R) return;
+    const I = R.grid.lithInfo, a = I.available, L = R.grid.logs;
+    const curves = ['RHOB', 'NPHI', 'PEF', 'DT'].filter(k => L[k]);
+    if (!curves.length) {
+      el.className = 'status-line';
+      el.textContent = 'Only GR in this file – all clean rock is treated as sandstone. Add RHOB/NPHI, PEF or DT to separate limestone.';
+      return;
+    }
+    const meth = [a.PEF && 'PEF', a.ND && 'density–neutron', a.DS && 'density–sonic'].filter(Boolean);
+    el.className = 'status-line ok';
+    el.textContent = '✓ Curves: ' + curves.join(', ') + ' · methods: ' + (meth.join(', ') || 'none') + (I.agreement != null ? ' · methods agree on ' + Math.round(I.agreement * 100) + '% of clean samples' : '');
+  }
 
   /* ---------------- tabs ---------------- */
   function showTab(name) {
@@ -250,7 +270,16 @@
       state.hits.cSensH = Plots.drawXY($('cSensH'), Object.assign(Figs.sensHCCH(R, u, th), { height: 400 }), th);
       state.hits.cSensS = Plots.drawXY($('cSensS'), Object.assign(Figs.sensSGR(R, u, th), { height: 400 }), th);
     }
-    if (name === 'log') Plots.drawLog($('cLog'), R, { units: u, vshCutoff: R.params.vshCutoff, height: Math.max(560, window.innerHeight - 170) }, th);
+    if (name === 'log') {
+      const xc = Plots.crossplotConfig(R, th);
+      document.querySelector('.log-row').classList.toggle('single', !xc);
+      $('xplotBox').hidden = !xc; $('lithSummary').hidden = !xc;
+      Plots.drawLog($('cLog'), R, { units: u, vshCutoff: R.params.vshCutoff, height: Math.max(560, window.innerHeight - 170) }, th);
+      if (xc) {
+        state.hits.cXplot = Plots.drawXY($('cXplot'), Object.assign(xc, { height: 440 }), th);
+        $('lithSummary').innerHTML = Report.lithSummaryHTML(R, u, th);
+      }
+    }
     if (name === 'report') buildReport();
   }
 
@@ -301,19 +330,19 @@
     const bars = (rows) => rows.map(([lab, v, c]) => `<div class="bar-row"><span>${lab}</span><div class="bar"><i style="width:${(v * 100).toFixed(1)}%;background:${c}"></i></div><b>${(v * 100).toFixed(0)}%</b></div>`).join('');
     const j = t.juxtaposition;
     $('juxtBars').innerHTML = bars([
-      ['Sand / Sand', j.SS, th.orange], ['FW sand / HW shale', j.SSh, th.sand], ['FW shale / HW sand', j.ShS, th.aqua], ['Shale / Shale', j.ShSh, th.shale],
+      ['Reservoir / Reservoir', j.SS, th.orange], ['FW reservoir / HW seal', j.SSh, th.sand], ['FW seal / HW reservoir', j.ShS, th.aqua], ['Seal / Seal', j.ShSh, th.shale],
     ]);
     const c = R.stats.sgrClass;
     $('classBars').innerHTML = bars([
       ['Leak (SGR < ' + p.sgrLeak + '%)', c.Leaking, th.red], ['Moderate', c.Moderate, th.amber], ['Seal (SGR ≥ ' + p.sgrGood + '%)', c.Sealing, th.green],
     ]) + `<p class="hint">SGR range on the fault strip: ${f(R.stats.minSGR, 1)} – ${f(R.stats.maxSGR, 1)} %</p>`;
 
-    const hdr = ['Formation', 'Top', 'Base', 'N/G', 'Sand/sand', 'Min SGR', 'Mean SGR', 'Pred. FWL', 'Pred. HCCH', 'Seal type', 'Status'];
+    const hdr = ['Formation', 'Top', 'Base', 'Lithology (Ss/Ls/Dol/Sh)', 'N/G', 'Sand/sand', 'Min SGR', 'Mean SGR', 'Pred. FWL', 'Pred. HCCH', 'Seal type', 'Status'];
     const rows = R.zoneResults.map((z, i) => {
       if (R.zones[i].overburden) return '';
       const tg = i === R.targetIndex;
       return `<tr class="${tg ? 'target' : ''}"><td>${tg ? '★ ' : ''}${esc(z.zone)}</td><td>${f(u.d(z.top), 1)}</td><td>${f(u.d(z.base), 1)}</td>
-        <td>${(z.netToGross * 100).toFixed(0)}%</td><td>${(z.juxtaposition.SS * 100).toFixed(0)}%</td>
+        <td>${Report.lithMix(z)}</td><td>${(z.netToGross * 100).toFixed(0)}%</td><td>${(z.juxtaposition.SS * 100).toFixed(0)}%</td>
         <td>${z.minSGR == null ? '—' : f(z.minSGR, 1) + '%'}</td><td>${z.meanSGR == null ? '—' : f(z.meanSGR, 1) + '%'}</td>
         <td>${z.predictedFWL == null ? '—' : f(u.d(z.predictedFWL), 1)}</td><td>${z.crest == null ? '—' : f(u.d(z.predictedHCCH), 0) + (z.fillsZone ? '+' : '')}</td>
         <td>${esc(z.sealType || '—')}</td><td>${statusBadge(z.status)}</td></tr>`;
@@ -386,7 +415,7 @@
   }
 
   /* ---------------- project save / open / autosave ---------------- */
-  const FIELDS = ['company', 'field', 'wellName', 'faultName', 'analyst', 'depthUnit', 'fileUnit', 'throw', 'maxThrow', 'hcType', 'rhoHC', 'rhoW', 'pOffset', 'contact', 'grClean', 'grShale', 'vshMethod', 'vshCutoff', 'step', 'burialMode', 'burialDepth', 'calibA', 'calibC', 'sgrLeak', 'sgrGood', 'notes', 'alMode', 'alLength', 'alProfile', 'alTip', 'alStructure', 'alDip', 'alCustom'];
+  const FIELDS = ['company', 'field', 'wellName', 'faultName', 'analyst', 'depthUnit', 'fileUnit', 'throw', 'maxThrow', 'hcType', 'rhoHC', 'rhoW', 'pOffset', 'contact', 'grClean', 'grShale', 'vshMethod', 'vshCutoff', 'step', 'burialMode', 'burialDepth', 'calibA', 'calibC', 'sgrLeak', 'sgrGood', 'lithMethod', 'carbRule', 'carbPhiCut', 'pefSandMax', 'pefDoloMax', 'notes', 'alMode', 'alLength', 'alProfile', 'alTip', 'alStructure', 'alDip', 'alCustom'];
   function snapshot() {
     const fields = {}; FIELDS.forEach(id => (fields[id] = $(id).value));
     return { app: 'FaultSeal Pro', version: 1, fields, hasContact: $('hasContact').checked, targetZone: $('targetZone').value, tops: state.tops, well: state.well, prefs: state.prefs };
@@ -427,7 +456,8 @@
   try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { saved = null; }
   if (saved) restore(saved); else { fillPalettes(); applyTheme(); renderTops(); setUnitLabels(); }
   if (state.well) run(true);
-  if (new URLSearchParams(location.search).has('demo')) loadDemo();
+  const qd = new URLSearchParams(location.search).get('demo');
+  if (qd !== null) loadDemo(qd || 'clastic');
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

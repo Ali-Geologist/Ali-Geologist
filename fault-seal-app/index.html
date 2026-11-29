@@ -55,12 +55,16 @@
         <div class="drop" id="dropWell">
           <p><b>Drop LAS / CSV here</b> or</p>
           <label class="btn small">Browse…<input type="file" id="fileWell" accept=".las,.csv,.txt,.dat" hidden /></label>
-          <p class="hint">Needs a depth column (DEPT/DEPTH/MD/TVD) and a gamma-ray column (GR).</p>
+          <p class="hint">Needs Depth (DEPT/DEPTH/MD/TVD) and GR. Optional, to tell limestone from sandstone: RHOB, NPHI, PEF, DT – read automatically from the same file.</p>
         </div>
         <label>File depth unit
           <select id="fileUnit"><option value="m">metres</option><option value="ft">feet</option></select>
         </label>
         <div class="status-line" id="wellStatus">No well loaded.</div>
+        <div class="row-btns"><span class="hint">Demo wells:</span>
+          <button class="btn small ghost" data-demo="clastic">Clastic – Nile Delta (gas)</button>
+          <button class="btn small ghost" data-demo="carbonate">Carbonate–clastic – Western Desert (oil)</button>
+        </div>
       </details>
 
       <details class="card" open>
@@ -110,8 +114,35 @@
         </div>
       </details>
 
+      <details class="card" open>
+        <summary><span class="step">6</span>Lithology – sandstone vs limestone</summary>
+        <p class="hint">Low-GR rock can be sandstone or carbonate. Density, neutron, PEF and sonic logs separate them.</p>
+        <div class="grid2">
+          <label class="span2">Method
+            <select id="lithMethod">
+              <option value="auto">Auto – vote of all available logs</option>
+              <option value="PEF">PEF (photoelectric factor)</option>
+              <option value="ND">Density–neutron (apparent matrix density)</option>
+              <option value="DS">Density–sonic</option>
+              <option value="gr">GR only – treat all clean rock as sandstone</option>
+            </select>
+          </label>
+          <label class="span2">Limestone / dolomite is
+            <select id="carbRule">
+              <option value="porosity">Reservoir only if porosity ≥ cut-off</option>
+              <option value="tight">Non-reservoir (tight, sealing)</option>
+              <option value="reservoir">Always reservoir</option>
+            </select>
+          </label>
+          <label>Carbonate φ cut-off (%)<input id="carbPhiCut" type="number" step="0.5" min="0" max="40" value="8" /></label>
+          <label>PEF: sandstone &lt;<input id="pefSandMax" type="number" step="0.1" value="2.5" /></label>
+          <label class="span2">PEF: limestone &gt; (dolomite between)<input id="pefDoloMax" type="number" step="0.1" value="4.0" /></label>
+        </div>
+        <div class="status-line" id="lithStatus">Load a well to see which logs are available.</div>
+      </details>
+
       <details class="card">
-        <summary><span class="step">6</span>Seal calibration</summary>
+        <summary><span class="step">7</span>Seal calibration</summary>
         <p class="hint">log₁₀ AFPD (bar) = SGR / a − C &nbsp;(Yielding 2002; Bretan et al. 2003)</p>
         <div class="grid2">
           <label>Burial depth for C
@@ -157,7 +188,7 @@
         <div class="verdict" id="verdict"></div>
         <div class="two-col">
           <div class="box">
-            <h3>Juxtaposition at the fault (target reservoir)</h3>
+            <h3>Juxtaposition at the fault (target zone)</h3>
             <div id="juxtBars"></div>
           </div>
           <div class="box">
@@ -179,7 +210,7 @@
           <label class="check"><input type="checkbox" id="palReverse" /> Reverse</label>
           <label>SGR min %<input id="sgrMin" type="number" value="0" step="5" class="narrow" /></label>
           <label>SGR max %<input id="sgrMax" type="number" value="80" step="5" class="narrow" /></label>
-          <label class="check"><input type="checkbox" id="ssOnly" /> Sand–sand only</label>
+          <label class="check"><input type="checkbox" id="ssOnly" /> Reservoir–reservoir only</label>
           <div class="swatch" id="palSwatch" aria-hidden="true"></div>
           <button class="btn small ghost" data-png="cTri">⤓ PNG</button>
         </div>
@@ -228,7 +259,13 @@
       </section>
 
       <section class="panel" data-panel="log" hidden>
-        <div class="canvas-box tall narrow-box"><canvas id="cLog"></canvas><button class="btn small ghost png" data-png="cLog">⤓</button></div>
+        <div class="log-row">
+          <div class="canvas-box tall"><canvas id="cLog"></canvas><button class="btn small ghost png" data-png="cLog">⤓</button></div>
+          <div>
+            <div class="canvas-box" id="xplotBox"><canvas id="cXplot"></canvas><button class="btn small ghost png" data-png="cXplot">⤓</button></div>
+            <div class="box" id="lithSummary"></div>
+          </div>
+        </div>
       </section>
 
       <section class="panel" data-panel="report" hidden>

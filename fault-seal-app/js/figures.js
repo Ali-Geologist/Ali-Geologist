@@ -31,7 +31,7 @@
 
   function hoverAlong(R, u) {
     const g = R.grid, af = R.along;
-    const names = { SS: 'Sand / Sand', SSh: 'FW sand / HW shale', ShS: 'FW shale / HW sand', ShSh: 'Shale / Shale' };
+    const names = { SS: 'Reservoir / Reservoir', SSh: 'FW reservoir / HW seal', ShS: 'FW seal / HW reservoir', ShSh: 'Seal / Seal' };
     return z => {
       const i = Math.round((z - g.top) / g.step);
       if (i < 0 || i >= g.z.length) return null;
@@ -40,6 +40,8 @@
         ['FW depth', f(u.d(g.z[i]), 1) + ' ' + u.dl],
         ['HW depth', f(u.d(af.hwDepth[i]), 1) + ' ' + u.dl],
         ['Juxtaposition', names[af.juxt[i]]],
+        ['FW lithology', Plots.lithName(g, i)],
+        ['HW lithology', Plots.lithName(g, i - af.k)],
         ['SGR', f(af.sgr[i], 1) + ' %'],
         ['Fault Pc (AFPD)', f(u.p(af.pc[i])) + ' ' + u.pl],
         ['HCCH supported', f(u.d(af.hcch[i])) + ' ' + u.dl],
