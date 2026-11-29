@@ -1,5 +1,5 @@
 /* Offline cache for FaultSeal Pro (PWA). Bump VERSION when files change. */
-const VERSION = 'faultseal-v1';
+const VERSION = 'faultseal-v2';
 const FILES = ['./', 'index.html', 'css/styles.css', 'js/fsa-core.js', 'js/plots.js', 'js/figures.js', 'js/report.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

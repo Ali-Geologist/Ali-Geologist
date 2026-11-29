@@ -26,6 +26,23 @@ const URL = 'http://localhost:8765/index.html';
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(out, file + '.png'), fullPage: true });
   }
+  // Allan diagram
+  await page.click('.tab[data-tab="allan"]'); await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, '2c-allan-juxt.png'), fullPage: true });
+  await page.selectOption('#alMode', 'leak'); await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(out, '2d-allan-leak.png'), fullPage: true });
+  await page.selectOption('#alMode', 'sgr'); await page.waitForTimeout(200);
+  const ab = await page.locator('#cAllan').boundingBox();
+  await page.mouse.move(ab.x + ab.width * 0.3, ab.y + ab.height * 0.5);
+  console.log('Allan tooltip:', (await page.innerText('#tooltip')).replace(/\n/g, ' '));
+  console.log('Allan info:', (await page.innerText('#allanInfo')).slice(0, 400));
+  await page.selectOption('#alProfile', 'custom');
+  await page.fill('#alCustom', '0, 5\n800, 40\n1500, 60\n2300, 35\n3000, 0');
+  await page.dispatchEvent('#alCustom', 'change'); await page.waitForTimeout(800);
+  await page.screenshot({ path: path.join(out, '2e-allan-custom.png') });
+  await page.selectOption('#alProfile', 'elliptical'); await page.waitForTimeout(800);
+  await page.selectOption('#alMode', 'juxt');
+
   // hover tooltip on triangle
   await page.click('.tab[data-tab="tri"]');
   const box = await page.locator('#cTri').boundingBox();
@@ -85,6 +102,8 @@ const URL = 'http://localhost:8765/index.html';
   await m.screenshot({ path: path.join(out, '6-mobile-dashboard.png'), fullPage: false });
   await m.click('.tab[data-tab="tri"]'); await m.waitForTimeout(250);
   await m.screenshot({ path: path.join(out, '7-mobile-triangle.png') });
+  await m.click('.tab[data-tab="allan"]'); await m.waitForTimeout(300);
+  await m.screenshot({ path: path.join(out, '7b-mobile-allan.png') });
   await m.click('#btnMenu'); await m.waitForTimeout(300);
   await m.screenshot({ path: path.join(out, '8-mobile-inputs.png') });
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

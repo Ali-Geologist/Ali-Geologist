@@ -122,6 +122,8 @@
     $('hasContact').checked = true; $('contact').value = d.contact; toggleContact();
     $('grClean').value = ''; $('grShale').value = '';
     $('targetZone').value = '';
+    $('alLength').value = 3000; $('alProfile').value = 'elliptical'; $('alTip').value = 10;
+    $('alStructure').value = 'dome'; $('alDip').value = 3; $('alCustomWrap').hidden = true;
     renderTops(); updateWellStatus();
     toast('Demo well loaded – synthetic data for testing only');
     run();
@@ -143,9 +145,10 @@
     if (to === lastUnit) return;
     const kd = to === 'ft' ? 1 / FSA.FT : FSA.FT;
     const kp = to === 'ft' ? FSA.PSI_PER_BAR : 1 / FSA.PSI_PER_BAR;
-    ['throw', 'maxThrow', 'contact', 'step', 'burialDepth'].forEach(id => { const v = num(id); if (v != null) $(id).value = +(v * kd).toFixed(2); });
+    ['throw', 'maxThrow', 'contact', 'step', 'burialDepth', 'alLength', 'alTip'].forEach(id => { const v = num(id); if (v != null) $(id).value = +(v * kd).toFixed(2); });
     const p = num('pOffset'); if (p != null) $('pOffset').value = +(p * kp).toFixed(3);
     state.tops.forEach(t => (t.depth = +(t.depth * kd).toFixed(1)));
+    $('alCustom').value = $('alCustom').value.split(/\r?\n/).map(l => { const r = l.split(/[,;\s\t]+/).filter(Boolean).map(Number); return r.length >= 2 && r.every(Number.isFinite) ? +(r[0] * kd).toFixed(1) + ', ' + +(r[1] * kd).toFixed(1) : l; }).join('\n');
     lastUnit = to;
     setUnitLabels(); renderTops(); updateWellStatus(); run();
   };
@@ -177,7 +180,20 @@
       calibA: num('calibA') || 27, calibC: num('calibC'),
       sgrLeak: num('sgrLeak') ?? 20, sgrGood: num('sgrGood') ?? 40,
       targetZone: $('targetZone').value || null,
+      allan: {
+        length: dm(num('alLength')) || 3000,
+        profile: $('alProfile').value,
+        tipThrow: dm(num('alTip')) || 0,
+        structure: $('alStructure').value,
+        dip: num('alDip') || 0,
+        custom: $('alProfile').value === 'custom' ? parseCustom(u) : null,
+      },
     };
+  }
+
+  function parseCustom(u) {
+    return $('alCustom').value.split(/\r?\n/).map(l => l.split(/[,;\s\t]+/).filter(Boolean).map(Number))
+      .filter(r => r.length >= 2 && r.every(Number.isFinite)).map(([x, t]) => ({ x: u.dInv(x), t: u.dInv(t) }));
   }
 
   /* ---------------- run ---------------- */
@@ -222,6 +238,7 @@
     if (!R) return;
     if (name === 'dash') renderDashboard(R, u);
     if (name === 'tri') drawTri();
+    if (name === 'allan') drawAllan();
     if (name === 'fault') {
       const h = Math.max(460, Math.min(720, window.innerHeight - 200));
       state.hits.cSGR = Plots.drawXY($('cSGR'), Object.assign(Figs.sgrProfile(R, u, th), { height: h }), th);
@@ -243,7 +260,17 @@
     state.hits.cTri = Plots.drawTriangle($('cTri'), R, Object.assign({ units: U(), height: h }, state.prefs), Plots.currentTheme());
   }
 
-  ['cTri', 'cSGR', 'cDP', 'cHC', 'cSensH', 'cSensS'].forEach(id => Plots.bindHover($(id), () => state.hits[id]));
+  function drawAllan() {
+    const R = state.result; if (!R) return;
+    const h = Math.max(560, Math.min(900, window.innerHeight - 220));
+    state.hits.cAllan = Plots.drawAllan($('cAllan'), R, Object.assign({ units: U(), height: h, mode: $('alMode').value }, state.prefs), Plots.currentTheme());
+    $('allanInfo').innerHTML = '<h3>Allan diagram result – ' + esc(R.target.zone) + '</h3><p class="hint">' + Report.allanText(R, U()) + '</p>';
+  }
+  $('alMode').addEventListener('change', drawAllan);
+  $('alProfile').addEventListener('change', () => { $('alCustomWrap').hidden = $('alProfile').value !== 'custom'; schedule(); });
+  ['alLength', 'alTip', 'alStructure', 'alDip', 'alCustom'].forEach(id => $(id).addEventListener('change', schedule));
+
+  ['cAllan', 'cTri', 'cSGR', 'cDP', 'cHC', 'cSensH', 'cSensS'].forEach(id => Plots.bindHover($(id), () => state.hits[id]));
 
   let rz;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => state.result && draw(state.tab), 150); });
@@ -359,7 +386,7 @@
   }
 
   /* ---------------- project save / open / autosave ---------------- */
-  const FIELDS = ['company', 'field', 'wellName', 'faultName', 'analyst', 'depthUnit', 'fileUnit', 'throw', 'maxThrow', 'hcType', 'rhoHC', 'rhoW', 'pOffset', 'contact', 'grClean', 'grShale', 'vshMethod', 'vshCutoff', 'step', 'burialMode', 'burialDepth', 'calibA', 'calibC', 'sgrLeak', 'sgrGood', 'notes'];
+  const FIELDS = ['company', 'field', 'wellName', 'faultName', 'analyst', 'depthUnit', 'fileUnit', 'throw', 'maxThrow', 'hcType', 'rhoHC', 'rhoW', 'pOffset', 'contact', 'grClean', 'grShale', 'vshMethod', 'vshCutoff', 'step', 'burialMode', 'burialDepth', 'calibA', 'calibC', 'sgrLeak', 'sgrGood', 'notes', 'alMode', 'alLength', 'alProfile', 'alTip', 'alStructure', 'alDip', 'alCustom'];
   function snapshot() {
     const fields = {}; FIELDS.forEach(id => (fields[id] = $(id).value));
     return { app: 'FaultSeal Pro', version: 1, fields, hasContact: $('hasContact').checked, targetZone: $('targetZone').value, tops: state.tops, well: state.well, prefs: state.prefs };
@@ -372,6 +399,7 @@
     Object.assign(state.prefs, s.prefs || {});
     setUnitLabels(); renderTops();
     if (s.targetZone) $('targetZone').value = s.targetZone;
+    $('alCustomWrap').hidden = $('alProfile').value !== 'custom';
     updateWellStatus(); fillPalettes(); applyTheme();
   }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch (e) { /* storage unavailable */ } }

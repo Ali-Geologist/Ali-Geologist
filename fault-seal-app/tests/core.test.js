@@ -81,3 +81,24 @@ test('input validation', () => {
   assert.throws(() => F.analyze(d.well, d.tops, { throw: 0 }), /throw/);
   assert.throws(() => F.analyze(d.well, d.tops, { throw: 50, rhoW: 0.2, rhoHC: 0.8 }), /density/);
 });
+
+test('Allan diagram: constant throw + flat structure reproduces the 1-D result', () => {
+  const d = F.demoData();
+  const R = F.analyze(d.well, d.tops, { throw: 60, contact: d.contact, rhoHC: d.rhoHC, allan: { profile: 'constant', structure: 'flat' } });
+  near(R.allan.predictedFWL, R.target.predictedFWL, 0.5, 'FWL');
+  near(R.allan.predictedHCCH, R.target.predictedHCCH, 0.5, 'HCCH');
+});
+
+test('Allan diagram: throw profiles, relief and tip leak', () => {
+  const a = Object.assign({}, F.ALLAN_DEFAULTS, { tipThrow: 10 });
+  near(F.throwAt(1500, 3000, 60, a), 60, 1e-9, 'max at centre');
+  near(F.throwAt(0, 3000, 60, a), 10, 1e-9, 'tip throw');
+  near(F.throwAt(750, 3000, 60, Object.assign({}, a, { profile: 'linear' })), 35, 1e-9, 'linear');
+  near(F.throwAt(500, 3000, 60, { profile: 'custom', custom: [{ x: 0, t: 0 }, { x: 1000, t: 40 }] }), 20, 1e-9, 'custom');
+  near(F.reliefAt(0, 3000, { structure: 'dome', dip: 45 }), 1500, 1e-6, 'dome relief');
+  const d = F.demoData();
+  const R = F.analyze(d.well, d.tops, { throw: 60, rhoHC: d.rhoHC, allan: { structure: 'flat' } });
+  // low-throw tips on a flat structure leak first -> smaller column than at the well
+  assert.ok(R.allan.predictedHCCH < R.target.predictedHCCH);
+  assert.ok(R.allan.limiting.throw < 60);
+});

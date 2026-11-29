@@ -262,6 +262,7 @@
     calibC: null,           // override constant C
     sgrLeak: 20, sgrGood: 40,
     targetZone: null,       // zone name
+    allan: null,            // Allan diagram settings (see ALLAN_DEFAULTS)
   };
 
   function buildGrid(well, p) {
@@ -431,6 +432,115 @@
     });
   }
 
+
+  /* ------------------------------------------------------------------ */
+  /* Allan (fault-plane) diagram                                         */
+  /* ------------------------------------------------------------------ */
+
+  const ALLAN_DEFAULTS = {
+    length: 3000,         // m – fault length along strike
+    profile: 'elliptical',// constant | elliptical | linear | custom
+    tipThrow: 10,         // m – throw at the fault tips
+    custom: null,         // [{x, t}] in metres (profile = custom)
+    structure: 'dome',    // flat | dome | tilted
+    dip: 2,               // degrees – along-strike dip of the footwall horizons
+    nx: 240,
+  };
+
+  /** Throw at distance x along strike. Max throw = the well throw (well at mid-fault). */
+  function throwAt(x, L, Tmax, a) {
+    if (a.profile === 'custom' && a.custom && a.custom.length) {
+      const c = a.custom.slice().sort((p, q) => p.x - q.x);
+      if (x <= c[0].x) return c[0].t;
+      for (let i = 1; i < c.length; i++) if (x <= c[i].x) {
+        const f = (x - c[i - 1].x) / (c[i].x - c[i - 1].x || 1);
+        return c[i - 1].t + (c[i].t - c[i - 1].t) * f;
+      }
+      return c[c.length - 1].t;
+    }
+    const u = Math.min(1, Math.max(0, x / L));
+    const tip = Math.min(a.tipThrow || 0, Tmax);
+    let shape = 1;
+    if (a.profile === 'elliptical') shape = Math.sqrt(Math.max(0, 1 - Math.pow(2 * u - 1, 2)));
+    else if (a.profile === 'linear') shape = 1 - Math.abs(2 * u - 1);
+    return tip + (Tmax - tip) * shape;
+  }
+
+  /** Depth shift of the footwall horizons along strike (structural relief). */
+  function reliefAt(x, L, a) {
+    const t = Math.tan(((a.dip || 0) * Math.PI) / 180);
+    if (a.structure === 'dome') return Math.abs(x - L / 2) * t;
+    if (a.structure === 'tilted') return x * t;
+    return 0;
+  }
+
+  /**
+   * Fault-plane juxtaposition / SGR grid. For a point (x, z) on the fault:
+   *   footwall stratigraphic depth  s_fw = z − relief(x)
+   *   hanging-wall strat. depth     s_hw = s_fw − throw(x)
+   *   SGR = mean Vsh over [s_hw, s_fw]  (Yielding et al. 1997)
+   */
+  function buildAllan(grid, zones, p, target, tIdx) {
+    const a = Object.assign({}, ALLAN_DEFAULTS, p.allan || {});
+    const L = a.length > 0 ? a.length : 3000;
+    const nx = a.nx;
+    const xs = Array.from({ length: nx }, (_, j) => (j + 0.5) * (L / nx));
+    const T = xs.map(x => Math.max(0, throwAt(x, L, p.throw, a)));
+    const D = xs.map(x => reliefAt(x, L, a));
+    const dMin = Math.min(...D), dMax = Math.max(...D);
+    const zTop = grid.top + dMin, zBase = grid.base + dMax;
+    const dz = Math.max(grid.step, (zBase - zTop) / 900);
+    const nz = Math.floor((zBase - zTop) / dz) + 1;
+    const n = grid.z.length;
+    const zoneOf = new Int16Array(n).fill(-1);
+    zones.forEach((zn, k) => { const [i0, i1] = idxRange(grid, zn.top, zn.base); for (let i = i0; i <= i1; i++) zoneOf[i] = k; });
+
+    const juxt = new Uint8Array(nz * nx), sgr = new Float32Array(nz * nx).fill(NaN);
+    const fwIdx = new Int32Array(nz * nx).fill(-1), hwIdx = new Int32Array(nz * nx).fill(-1);
+    const grad = buoyancyGradient(p.rhoW, p.rhoHC);
+    const tz = zones[tIdx];
+    let fwl = Infinity, lim = null, crest = Infinity, nSS = 0, nT = 0, minSGR = Infinity;
+    for (let j = 0; j < nx; j++) {
+      const k = Math.round(T[j] / grid.step);
+      for (let r = 0; r < nz; r++) {
+        const z = zTop + r * dz;
+        const i = Math.round((z - D[j] - grid.top) / grid.step);
+        const h = i - k;
+        if (i < 0 || i >= n || h < 0) continue;
+        const idx = r * nx + j;
+        const v = k === 0 ? grid.vsh[i] * 100 : ((grid.cum[i + 1] - grid.cum[i + 1 - k]) / k) * 100;
+        const fs = grid.sand[i], hs = grid.sand[h];
+        const jx = fs && hs ? 1 : fs ? 2 : hs ? 3 : 4;
+        juxt[idx] = jx; sgr[idx] = v; fwIdx[idx] = i; hwIdx[idx] = h;
+        if (zoneOf[i] === tIdx && tz && !tz.overburden) {
+          nT++;
+          if (fs && z < crest) crest = z;
+          if (jx === 1) {
+            nSS++;
+            if (v < minSGR) minSGR = v;
+            const pc = faultPc(v, cAt(z, p), p.calibA);
+            const cand = z + pc / grad;
+            if (cand < fwl) { fwl = cand; lim = { x: xs[j], z, sgr: v, pc, throw: T[j], hwDepth: grid.z[h] }; }
+          }
+        }
+      }
+    }
+    const res = {
+      settings: a, L, xs, throws: T, relief: D, zTop, zBase, dz, nz, nx, juxt, sgr, fwIdx, hwIdx, zoneOf,
+      crest: Number.isFinite(crest) ? crest : null,
+      ssFraction: nT ? nSS / nT : 0,
+      minSGR: nSS ? minSGR : null,
+      limiting: lim,
+      predictedFWL: lim ? fwl : null,
+    };
+    if (res.crest != null && tz) {
+      const deepest = tz.base + dMax;
+      res.predictedHCCH = Math.min(lim ? fwl : deepest, deepest) - res.crest;
+      res.sealType = lim ? 'Membrane (fault-rock) seal' : 'Juxtaposition seal';
+    }
+    return res;
+  }
+
   /**
    * Full analysis.
    * @param well   {depth[], gr[]}  depth in metres
@@ -494,7 +604,9 @@
       maxSGR: Math.max(...Array.from(af.sgr).filter(Number.isFinite)),
     };
 
-    return { params: p, grid, zones, along: af, zoneResults, targetIndex: tIdx, target, triangle: tri, sensitivity, deltaP: dp, gradient: grad, stats };
+    const allan = buildAllan(grid, zones, p, target, tIdx);
+
+    return { params: p, grid, zones, along: af, zoneResults, targetIndex: tIdx, target, triangle: tri, sensitivity, deltaP: dp, gradient: grad, stats, allan };
   }
 
   /* ------------------------------------------------------------------ */
@@ -535,6 +647,7 @@
     percentile, autoGRLimits, computeVsh, resample, VSH_METHODS,
     burialConstant, faultPc, buoyancyGradient, sealClass,
     buildGrid, buildZones, alongFault, analyzeZone, buildTriangle, throwSensitivity, analyze,
+    ALLAN_DEFAULTS, throwAt, reliefAt, buildAllan, cAt,
     demoData,
   };
 });

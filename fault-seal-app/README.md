@@ -12,9 +12,10 @@ so it can be packaged as an Android/iOS app with Capacitor later.
 | **Fault & fluids** | Throw, gas/oil/custom density, brine density, optional GWC/OWC/FWL, optional aquifer ΔP offset |
 | **Petrophysics** | GR clean/shale (auto P5/P95), Vsh by Linear, Larionov (Tertiary/older), Clavier or Stieber, sand cut-off |
 | **Triangle plot** | SGR for every footwall depth × throw, with FW/HW tops, the contact and the current throw. 11 colour palettes (Viridis, Cividis, Magma, Leak→Seal, SGR classes, Greyscale…), reverse, SGR range, sand–sand-only mode |
+| **Allan diagram** | Fault-plane view along strike (Allan 1989): throw profile (elliptical, linear, constant or custom table), footwall structure (dome, tilted, flat) with along-strike dip; coloured by juxtaposition, SGR or leak risk (ΔP vs AFPD); finds the controlling leak point anywhere on the fault and the resulting FWL / column height |
 | **ΔP & HCCH** | SGR profile, ΔP across the fault vs. fault-rock threshold pressure (AFPD), supported column at each point, leak point and seal margin |
 | **Sensitivity** | Predicted HCCH and SGR vs throw |
-| **Report** | Auto-written HTML report (summary, inputs, methods, 7 figures, discussion, uncertainties, conclusions, references) → Print / Save as PDF or download |
+| **Report** | Auto-written HTML report (summary, inputs, methods, 9 figures incl. Allan diagrams, discussion, uncertainties, conclusions, references) → Print / Save as PDF or download |
 | **Projects** | Save/open `.json` project; autosaves in the browser; light/dark theme; m-bar or ft-psi |
 
 ## Equations
@@ -22,6 +23,7 @@ so it can be packaged as an Android/iOS app with Capacitor later.
 * **Fault-rock threshold pressure** (Yielding 2002; Bretan, Yielding & Jones 2003):
   `log10 AFPD[bar] = SGR/27 − C`, with C = 0.5 (< 3 km burial), 0.25 (3–3.5 km), 0 (> 3.5 km). `a` and `C` can be edited.
 * **Buoyancy / cross-fault ΔP**: `ΔP(z) = (ρw − ρhc)·g·(z_FWL − z) + ΔP_aquifer`
+* **Allan diagram**: at distance x along strike, throw T(x) and footwall relief d(x); a fault point at depth z has FW stratigraphic depth s = z − d(x) and HW depth s − T(x); SGR, AFPD and the leak point are computed on the whole plane
 * **Column height**: `HCCH(z) = AFPD(z) / ((ρw − ρhc)·g)`; predicted FWL = min over sand–sand windows of `z + HCCH(z)`
 
 ## Run it

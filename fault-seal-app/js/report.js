@@ -32,19 +32,35 @@
     return `The orange curve is the buoyancy pressure exerted by the ${R.params.hcType} column on the fault (ΔP = (ρw − ρhc)·g·h, gradient ${f(u.p(R.gradient) / (u.d(1)), 4)} ${u.pl}/${u.dl}), zero at the free-water level (${esc(t.contactSource || '')}) and greatest at the crest. The blue points are the threshold capillary pressures of the fault rock at sand-on-sand windows, from log₁₀AFPD = SGR/${R.params.calibA} − C. Where the orange curve reaches a blue point, hydrocarbons can cross the fault: that point sets the maximum column.`;
   }
 
+  function allanText(R, u) {
+    const A = R.allan, t = R.target, p = R.params, a = A.settings;
+    const prof = { elliptical: 'an elliptical throw profile', linear: 'a linear (triangular) throw profile', constant: 'a constant throw', custom: 'the user-defined throw profile' }[a.profile];
+    const str = { dome: `a footwall dome with its crest at the well and ${a.dip}° along-strike dip`, tilted: `footwall horizons tilting ${a.dip}° along strike`, flat: 'flat footwall horizons' }[a.structure];
+    let s = `The Allan diagram unfolds the fault plane over a length of ${f(u.d(A.L), 0)} ${u.dl}, using ${prof} (${f(u.d(Math.min(...A.throws)), 0)}–${f(u.d(Math.max(...A.throws)), 0)} ${u.dl}) and ${str}. `;
+    if (A.crest == null) return s + `The ${esc(t.zone)} has no reservoir sand on the fault plane.`;
+    s += `${f(A.ssFraction * 100, 0)} % of the ${esc(t.zone)} footwall area on the fault is juxtaposed against hanging-wall sand. `;
+    if (!A.limiting) return s + `There is no sand-on-sand window anywhere along the fault, so the trap is juxtaposition-sealed and the column is limited by spill (≥ ${f(u.d(A.predictedHCCH), 0)} ${u.dl}).`;
+    const L = A.limiting;
+    const nearTip = L.x < 0.15 * A.L || L.x > 0.85 * A.L;
+    s += `The controlling leak point is at ${f(u.d(L.x), 0)} ${u.dl} along strike${nearTip ? ' (near a fault tip)' : ''}, ${f(u.d(L.z), 1)} ${u.dl} depth, where the throw is ${f(u.d(L.throw), 0)} ${u.dl} and SGR is ${f(L.sgr, 1)} % (AFPD ≈ ${f(u.p(L.pc))} ${u.pl}). This gives a predicted free-water level of <b>${f(u.d(A.predictedFWL), 1)} ${u.dl}</b> and a column of <b>${f(u.d(A.predictedHCCH), 0)} ${u.dl}</b> on the fault plane, compared with ${f(u.d(t.predictedHCCH), 0)} ${u.dl} from the single-throw (well) analysis. `;
+    if (A.predictedHCCH < t.predictedHCCH - 1) s += `The fault-plane view is more pessimistic because throw decreases away from the well${nearTip ? ' and the low-throw fault tips bring reservoir into contact with reservoir across thin, sand-rich gouge' : ''}. `;
+    if (t.observedHCCH) s += A.predictedHCCH >= t.observedHCCH ? `The observed column (${f(u.d(t.observedHCCH), 0)} ${u.dl}) is within the predicted capacity along the whole fault.` : `The observed column (${f(u.d(t.observedHCCH), 0)} ${u.dl}) exceeds the fault-plane prediction: check the throw profile, along-strike structure and lateral closure (the trap may close against another fault or by dip before the leak point is reached).`;
+    return s;
+  }
+
   function discussion(R, u, meta) {
     const t = R.target, p = R.params, S = R.sensitivity;
     const j = t.juxtaposition;
     const out = [];
-    out.push(`<h3>6.1 Juxtaposition</h3><p>At the interpreted throw of ${f(u.d(p.throw), 0)} ${u.dl}, ${f(j.SS * 100, 0)} % of the fault strip opposite the ${esc(t.zone)} is sand-on-sand, ${f(j.SSh * 100, 0)} % is footwall sand against hanging-wall shale and ${f((j.ShS + j.ShSh) * 100, 0)} % has shale in the footwall. ${j.SS > 0 ? 'Because sand-on-sand windows exist, juxtaposition alone cannot seal the trap and the column depends on the capillary properties of the fault rock (membrane seal).' : 'With no sand-on-sand windows the fault acts as a juxtaposition seal.'} The reservoir net-to-gross is ${f(t.netToGross * 100, 0)} %; high net-to-gross intervals favour self-juxtaposition across small throws, which is the main risk for fault-bounded traps in sand-rich successions.</p>`);
+    out.push(`<h3>7.1 Juxtaposition</h3><p>At the interpreted throw of ${f(u.d(p.throw), 0)} ${u.dl}, ${f(j.SS * 100, 0)} % of the fault strip opposite the ${esc(t.zone)} is sand-on-sand, ${f(j.SSh * 100, 0)} % is footwall sand against hanging-wall shale and ${f((j.ShS + j.ShSh) * 100, 0)} % has shale in the footwall. ${j.SS > 0 ? 'Because sand-on-sand windows exist, juxtaposition alone cannot seal the trap and the column depends on the capillary properties of the fault rock (membrane seal).' : 'With no sand-on-sand windows the fault acts as a juxtaposition seal.'} The reservoir net-to-gross is ${f(t.netToGross * 100, 0)} %; high net-to-gross intervals favour self-juxtaposition across small throws, which is the main risk for fault-bounded traps in sand-rich successions.</p>`);
     if (t.minSGR != null) {
       const cls = FSA.sealClass(t.minSGR, p);
-      out.push(`<h3>6.2 Fault-rock composition (SGR)</h3><p>Shale Gouge Ratio along sand-on-sand windows of the target ranges from ${f(t.minSGR, 1)} % to higher values (mean ${f(t.meanSGR, 1)} %). The minimum value (${f(t.minSGR, 1)} % at ${f(u.d(t.minSGRDepth), 1)} ${u.dl}) falls in the <b>${cls.toLowerCase()}</b> class. Following Yielding et al. (1997) and Yielding (2002), SGR below ≈ ${p.sgrLeak} % indicates cataclastic / disaggregation fault rock with little clay and low capillary entry pressure, ${p.sgrLeak}–${p.sgrGood} % indicates phyllosilicate-framework fault rock, and above ≈ ${p.sgrGood} % clay smear is likely continuous. Over the whole fault strip, ${f(R.stats.sgrClass.Leaking * 100, 0)} % of points fall below the leak threshold and ${f(R.stats.sgrClass.Sealing * 100, 0)} % above the good-seal threshold.</p>`);
+      out.push(`<h3>7.2 Fault-rock composition (SGR)</h3><p>Shale Gouge Ratio along sand-on-sand windows of the target ranges from ${f(t.minSGR, 1)} % to higher values (mean ${f(t.meanSGR, 1)} %). The minimum value (${f(t.minSGR, 1)} % at ${f(u.d(t.minSGRDepth), 1)} ${u.dl}) falls in the <b>${cls.toLowerCase()}</b> class. Following Yielding et al. (1997) and Yielding (2002), SGR below ≈ ${p.sgrLeak} % indicates cataclastic / disaggregation fault rock with little clay and low capillary entry pressure, ${p.sgrLeak}–${p.sgrGood} % indicates phyllosilicate-framework fault rock, and above ≈ ${p.sgrGood} % clay smear is likely continuous. Over the whole fault strip, ${f(R.stats.sgrClass.Leaking * 100, 0)} % of points fall below the leak threshold and ${f(R.stats.sgrClass.Sealing * 100, 0)} % above the good-seal threshold.</p>`);
     }
     if (t.predictedFWL != null) {
-      out.push(`<h3>6.3 Cross-fault pressure (ΔP) and column height</h3><p>Using ρw = ${p.rhoW} g/cc and ρhc = ${p.rhoHC} g/cc the buoyancy gradient is ${f(u.p(R.gradient) / u.d(1), 4)} ${u.pl}/${u.dl}. The weakest window (SGR ${f(t.limitingSGR, 1)} %, opposite hanging-wall depth ${f(u.d(t.limitingHWDepth), 1)} ${u.dl}) has a threshold pressure of ${f(u.p(t.limitingPc))} ${u.pl}, which supports ${f(u.d(t.limitingPc / R.gradient), 0)} ${u.dl} of column below that point and fixes the predicted FWL at ${f(u.d(t.predictedFWL), 1)} ${u.dl}. With the free-water level at ${f(u.d(t.contactUsed), 1)} ${u.dl} (${esc(t.contactSource.toLowerCase())}) the maximum ΔP across the fault, at the crest, is ${f(u.p(t.maxDeltaP))} ${u.pl}${p.pressureOffset ? ' (including an aquifer offset of ' + f(u.p(p.pressureOffset)) + ' ' + u.pl + ')' : ''}.${t.minMargin != null ? ' The smallest difference between fault-rock threshold pressure and ΔP is ' + f(u.p(t.minMargin)) + ' ' + u.pl + ' at ' + f(u.d(t.minMarginDepth), 1) + ' ' + u.dl + '.' : ''}</p>`);
+      out.push(`<h3>7.3 Cross-fault pressure (ΔP) and column height</h3><p>Using ρw = ${p.rhoW} g/cc and ρhc = ${p.rhoHC} g/cc the buoyancy gradient is ${f(u.p(R.gradient) / u.d(1), 4)} ${u.pl}/${u.dl}. The weakest window (SGR ${f(t.limitingSGR, 1)} %, opposite hanging-wall depth ${f(u.d(t.limitingHWDepth), 1)} ${u.dl}) has a threshold pressure of ${f(u.p(t.limitingPc))} ${u.pl}, which supports ${f(u.d(t.limitingPc / R.gradient), 0)} ${u.dl} of column below that point and fixes the predicted FWL at ${f(u.d(t.predictedFWL), 1)} ${u.dl}. With the free-water level at ${f(u.d(t.contactUsed), 1)} ${u.dl} (${esc(t.contactSource.toLowerCase())}) the maximum ΔP across the fault, at the crest, is ${f(u.p(t.maxDeltaP))} ${u.pl}${p.pressureOffset ? ' (including an aquifer offset of ' + f(u.p(p.pressureOffset)) + ' ' + u.pl + ')' : ''}.${t.minMargin != null ? ' The smallest difference between fault-rock threshold pressure and ΔP is ' + f(u.p(t.minMargin)) + ' ' + u.pl + ' at ' + f(u.d(t.minMarginDepth), 1) + ' ' + u.dl + '.' : ''}</p>`);
     }
-    out.push(`<h3>6.4 Calibration against the observed contact</h3><p>${verdictText(R, u)}</p>`);
+    out.push(`<h3>7.4 Calibration against the observed contact</h3><p>${verdictText(R, u)}</p>`);
     // sensitivity
     const curH = t.predictedHCCH;
     const lowT = S.filter(s => s.throw < p.throw), hiT = S.filter(s => s.throw > p.throw);
@@ -54,8 +70,9 @@
       const hl = lowT[Math.max(0, lowT.length - 4)], hh = hiT[Math.min(hiT.length - 1, 3)];
       sens += `Reducing the throw to ${f(u.d(hl.throw), 0)} ${u.dl} gives ${f(u.d(hl.hcch), 0)} ${u.dl} and increasing it to ${f(u.d(hh.throw), 0)} ${u.dl} gives ${f(u.d(hh.hcch), 0)} ${u.dl}, compared with ${f(u.d(curH), 0)} ${u.dl} at the interpreted throw. `;
     }
-    sens += 'Because throw decreases toward the fault tips, the lowest column along strike – not the value at the well – usually controls the trap, so the throw profile of the mapped fault should be checked against Figure 6.';
-    out.push(`<h3>6.5 Sensitivity to throw</h3><p>${sens}</p>`);
+    sens += 'Because throw decreases toward the fault tips, the lowest column along strike – not the value at the well – usually controls the trap, so the throw profile of the mapped fault should be checked against Figure 8 and the Allan diagram (Figures 3–4).';
+    out.push(`<h3>7.5 Sensitivity to throw</h3><p>${sens}</p>`);
+    out.push(`<h3>7.6 Fault-plane (Allan) analysis</h3><p>${allanText(R, u)}</p>`);
     return out.join('');
   }
 
@@ -65,6 +82,7 @@
     items.push(`${f(t.juxtaposition.SS * 100, 0)} % sand-on-sand juxtaposition at the fault opposite the target; seal mechanism: ${esc(t.sealType)}.`);
     if (t.minSGR != null) items.push(`Minimum sand-on-sand SGR ${f(t.minSGR, 1)} % (${FSA.sealClass(t.minSGR, p).toLowerCase()} class).`);
     items.push(`Predicted hydrocarbon column height: <b>${f(u.d(t.predictedHCCH), 0)} ${u.dl}</b>${t.predictedFWL != null ? ' (FWL ' + f(u.d(t.predictedFWL), 1) + ' ' + u.dl + ')' : ''}.`);
+    if (R.allan && R.allan.crest != null) items.push(`Allan (fault-plane) analysis: ${R.allan.limiting ? 'leak point at ' + f(u.d(R.allan.limiting.x), 0) + ' ' + u.dl + ' along strike, predicted HCCH <b>' + f(u.d(R.allan.predictedHCCH), 0) + ' ' + u.dl + '</b>' : 'juxtaposition-sealed along the whole fault'}.`);
     if (t.observedHCCH != null) items.push(`Observed column ${f(u.d(t.observedHCCH), 0)} ${u.dl}; maximum ΔP across the fault ${f(u.p(t.maxDeltaP))} ${u.pl}; minimum seal margin ${t.minMargin == null ? 'n/a (no sand-on-sand window above contact)' : f(u.p(t.minMargin)) + ' ' + u.pl}.`);
     return items.map(i => `<li>${i}</li>`).join('');
   }
@@ -82,6 +100,8 @@
     const figs = {
       log: fig((c, s) => Plots.drawLog(c, R, { units: u, vshCutoff: p.vshCutoff }, th, s), 420, 720),
       tri: fig((c, s) => Plots.drawTriangle(c, R, Object.assign({ units: u }, pal), th, s), 760, 720),
+      allanJ: fig((c, s) => Plots.drawAllan(c, R, Object.assign({ units: u }, pal, { mode: 'juxt' }), th, s), 900, 640),
+      allanL: fig((c, s) => Plots.drawAllan(c, R, Object.assign({ units: u }, pal, { mode: 'leak' }), th, s), 900, 640),
       sgr: fig((c, s) => Plots.drawXY(c, Figs.sgrProfile(R, u, th), th, s), 380, 620),
       dp: fig((c, s) => Plots.drawXY(c, Figs.pressureProfile(R, u, th), th, s), 380, 620),
       hc: fig((c, s) => Plots.drawXY(c, Figs.hcchProfile(R, u, th), th, s), 380, 620),
@@ -153,6 +173,8 @@ ${meta.notes ? `<h3>Geologist's notes</h3><p>${esc(meta.notes).replace(/\n/g, '<
 <div class="eq">HCCH<sub>max</sub>(z) = AFPD(z) / ((ρ<sub>w</sub> − ρ<sub>hc</sub>) · g); &nbsp; FWL<sub>pred</sub> = min over sand–sand windows of [ z + HCCH<sub>max</sub>(z) ]</div>
 <p>Hydrocarbons leak across the fault where the buoyancy pressure ΔP of the column first exceeds the threshold (capillary entry) pressure of the fault rock. Points where footwall reservoir faces hanging-wall shale are treated as juxtaposition-sealed. The predicted column height is measured from the first reservoir sand (crest at the fault) of the target zone to the predicted free-water level, and is capped at the base of the zone.</p>
 
+<p>The fault-plane (Allan 1989) diagram repeats the SGR calculation over the whole fault surface. At distance x along strike the throw T(x) follows the chosen profile and the footwall horizons are shifted by the structural relief d(x). A point at depth z has footwall stratigraphic depth s = z − d(x) and hanging-wall depth s − T(x). The leak point is the sand-on-sand point with the smallest z + HCCH<sub>max</sub>(z) anywhere on the plane.</p>
+
 <h2 class="pb">4. Stratigraphy and juxtaposition</h2>
 <div class="row">
   <figure style="flex:0 0 36%"><img src="${figs.log}" alt="Well log"><figcaption><b>Figure 1.</b> Gamma-ray, shale volume and lithology with formation tops${p.contact != null ? ' and water contact' : ''}.</figcaption></figure>
@@ -161,34 +183,39 @@ ${meta.notes ? `<h3>Geologist's notes</h3><p>${esc(meta.notes).replace(/\n/g, '<
 <table><thead><tr><th>Formation</th><th>Top (${u.dl})</th><th>N/G</th><th>Sand/sand</th><th>Min SGR %</th><th>Mean SGR %</th><th>Pred. FWL (${u.dl})</th><th>Pred. HCCH (${u.dl})</th><th>Status</th></tr></thead><tbody>${zoneRows}</tbody></table>
 <p class="small">Each formation screened as a potential reservoir at the interpreted throw (no contact applied except to the ★ target). "+" = column fills the zone to its base.</p>
 
-<h2 class="pb">5. Fault seal results along the fault</h2>
+<h2 class="pb">5. Allan diagram (fault-plane juxtaposition)</h2>
+<p>${allanText(R, u)}</p>
+<figure><img src="${figs.allanJ}" alt="Allan diagram – juxtaposition"><figcaption><b>Figure 3.</b> Allan diagram of the fault plane seen from the footwall, coloured by juxtaposition. Top strip: throw profile along strike. Solid lines: footwall tops; dashed: hanging-wall tops; red dot: controlling leak point.</figcaption></figure>
+<figure><img src="${figs.allanL}" alt="Allan diagram – leak risk"><figcaption><b>Figure 4.</b> Allan diagram coloured by leak risk for the ${esc(t.zone)}: red where the buoyancy pressure ΔP of the column (FWL ${f(u.d(p.contact != null ? p.contact : (R.allan.predictedFWL || 0)), 1)} ${u.dl}) reaches the fault-rock threshold pressure.</figcaption></figure>
+
+<h2 class="pb">6. Fault seal results at the well</h2>
 <div class="row">
-  <figure><img src="${figs.sgr}" alt="SGR profile"><figcaption><b>Figure 3.</b> SGR along the fault at the interpreted throw.</figcaption></figure>
-  <figure><img src="${figs.dp}" alt="Pressure profile"><figcaption><b>Figure 4.</b> ΔP across the fault vs fault-rock threshold pressure (AFPD).</figcaption></figure>
-  <figure><img src="${figs.hc}" alt="HCCH profile"><figcaption><b>Figure 5.</b> Column height supported at each point of the fault.</figcaption></figure>
+  <figure><img src="${figs.sgr}" alt="SGR profile"><figcaption><b>Figure 5.</b> SGR along the fault at the interpreted throw.</figcaption></figure>
+  <figure><img src="${figs.dp}" alt="Pressure profile"><figcaption><b>Figure 6.</b> ΔP across the fault vs fault-rock threshold pressure (AFPD).</figcaption></figure>
+  <figure><img src="${figs.hc}" alt="HCCH profile"><figcaption><b>Figure 7.</b> Column height supported at each point of the fault.</figcaption></figure>
 </div>
 <div class="row">
-  <figure><img src="${figs.sensH}" alt="HCCH vs throw"><figcaption><b>Figure 6.</b> Predicted HCCH of the target reservoir vs throw.</figcaption></figure>
-  <figure><img src="${figs.sensS}" alt="SGR vs throw"><figcaption><b>Figure 7.</b> Weakest sand-on-sand SGR vs throw.</figcaption></figure>
+  <figure><img src="${figs.sensH}" alt="HCCH vs throw"><figcaption><b>Figure 8.</b> Predicted HCCH of the target reservoir vs throw.</figcaption></figure>
+  <figure><img src="${figs.sensS}" alt="SGR vs throw"><figcaption><b>Figure 9.</b> Weakest sand-on-sand SGR in the zone and SGR at the controlling leak point vs throw.</figcaption></figure>
 </div>
 
-<h2>6. Discussion</h2>
+<h2>7. Discussion</h2>
 ${discussion(R, u, meta)}
 
-<h2>7. Uncertainties and recommendations</h2>
+<h2>8. Uncertainties and recommendations</h2>
 <ul>
   <li><b>Vshale:</b> SGR is directly proportional to Vsh; GR-derived Vsh can be biased by radioactive feldspar/mica sands. Calibrate GR clean/shale with core or XRD, or compare against density–neutron Vsh.</li>
-  <li><b>Throw:</b> a single throw is used here; build a fault-plane (Allan) diagram with the mapped throw profile – the lowest-throw part of the fault usually controls the trap.</li>
+  <li><b>Throw profile:</b> the Allan diagram uses an idealised throw profile and structure; replace it with the throw profile and footwall/hanging-wall horizon depths mapped on seismic – the lowest-throw part of the fault usually controls the trap.</li>
   <li><b>Calibration:</b> the SGR–pressure relationship is empirical (scatter ± 0.5 log units). Use maximum burial depth for C and, where possible, calibrate against local pressure data (MDT/RFT across the fault) or known columns in the field.</li>
   <li><b>One-dimensional model:</b> identical stratigraphy is assumed in both walls (no thickness changes or growth across the fault), and fault-zone width, smear continuity and diagenesis are not modelled explicitly.</li>
   <li><b>Pressures:</b> a common hydrostatic aquifer is assumed unless an aquifer ΔP offset is entered; acquire pressure data on both sides of the fault to confirm.</li>
   <li><b>Reactivation:</b> recent fault reactivation can breach a fault that is capillary sealing; consider a fault stability (slip / dilation tendency) assessment.</li>
 </ul>
 
-<h2>8. Conclusions</h2>
+<h2>9. Conclusions</h2>
 <ul>${conclusions(R, u)}</ul>
 
-<h2>9. References</h2>
+<h2>10. References</h2>
 <ul class="small">
   <li>Yielding, G., Freeman, B. &amp; Needham, D.T. (1997). Quantitative fault seal prediction. AAPG Bulletin 81, 897–917.</li>
   <li>Yielding, G. (2002). Shale Gouge Ratio – calibration by geohistory. NPF Special Publication 11, 1–15.</li>
@@ -201,5 +228,5 @@ ${discussion(R, u, meta)}
 </body></html>`;
   }
 
-  root.Report = { build, verdictText, pressureText, discussion };
+  root.Report = { build, verdictText, pressureText, discussion, allanText };
 })(typeof self !== 'undefined' ? self : this);

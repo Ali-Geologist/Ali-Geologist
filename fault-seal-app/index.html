@@ -134,6 +134,7 @@
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="dash">Dashboard</button>
         <button class="tab" data-tab="tri">Triangle plot</button>
+        <button class="tab" data-tab="allan">Allan diagram</button>
         <button class="tab" data-tab="fault">ΔP &amp; HCCH</button>
         <button class="tab" data-tab="sens">Throw sensitivity</button>
         <button class="tab" data-tab="log">Well log</button>
@@ -184,6 +185,29 @@
         </div>
         <div class="canvas-box tall"><canvas id="cTri"></canvas></div>
         <p class="hint">Each pixel is a point on the fault: its footwall depth (y) and the throw (x). The colour is the Shale Gouge Ratio of the beds that have slipped past it. Solid lines = footwall tops, dashed = the same tops in the hanging wall. The black vertical line is the current throw; hover or tap for values.</p>
+      </section>
+
+      <section class="panel" data-panel="allan" hidden>
+        <div class="toolbar">
+          <label>Colour by
+            <select id="alMode"><option value="juxt">Juxtaposition</option><option value="sgr">SGR (triangle palette)</option><option value="leak">Leak risk (ΔP vs AFPD)</option></select>
+          </label>
+          <label>Fault length (<span class="uD">m</span>)<input id="alLength" type="number" step="any" min="1" value="3000" class="mid" /></label>
+          <label>Throw profile
+            <select id="alProfile"><option value="elliptical">Elliptical (isolated fault)</option><option value="linear">Linear (tip to centre)</option><option value="constant">Constant</option><option value="custom">Custom table</option></select>
+          </label>
+          <label>Tip throw (<span class="uD">m</span>)<input id="alTip" type="number" step="any" min="0" value="10" class="narrow" /></label>
+          <label>FW structure
+            <select id="alStructure"><option value="dome">Dome / 4-way (crest at well)</option><option value="tilted">Tilted (deepens along strike)</option><option value="flat">Flat</option></select>
+          </label>
+          <label>Along-strike dip (°)<input id="alDip" type="number" step="0.1" min="0" max="45" value="2" class="narrow" /></label>
+          <button class="btn small ghost" data-png="cAllan">⤓ PNG</button>
+        </div>
+        <label class="notes" id="alCustomWrap" hidden>Custom throw profile – one "distance, throw" pair per line (<span class="uD">m</span>), distance measured from the left fault tip
+          <textarea id="alCustom" rows="3" placeholder="0, 5&#10;800, 40&#10;1500, 60&#10;2300, 35&#10;3000, 0"></textarea>
+        </label>
+        <div class="canvas-box tall"><canvas id="cAllan"></canvas></div>
+        <div class="box" id="allanInfo"></div>
       </section>
 
       <section class="panel" data-panel="fault" hidden>

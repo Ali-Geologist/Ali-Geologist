@@ -352,6 +352,166 @@
     };
   }
 
+
+  /* ======================================================================== */
+  /* Allan diagram (fault-plane juxtaposition, Allan 1989)                     */
+  /* ======================================================================== */
+  function drawAllan(canvas, R, opts, th, size) {
+    th = th || currentTheme();
+    const W = size ? size.w : (canvas.parentElement.clientWidth - 12) || 700;
+    const H = size ? size.h : opts.height || 640;
+    const ctx = setup(canvas, W, H, size && size.scale);
+    ctx.fillStyle = th.surface; ctx.fillRect(0, 0, W, H);
+    const A = R.allan, g = R.grid, p = R.params, u = opts.units;
+    const narrow = W < 620;
+    const m = { l: 62, r: 16, t: 58, b: 84 };
+    const stripH = 86, gap = 26;
+    const pw = W - m.l - m.r;
+    const sy0 = m.t, my0 = m.t + stripH + gap, ph = H - my0 - m.b;
+    const xOf = x => m.l + (x / A.L) * pw;
+    const yOf = z => my0 + ((z - A.zTop) / (A.zBase - A.zTop)) * ph;
+    const mode = opts.mode || 'juxt';
+    title(ctx, narrow ? 'Allan diagram' : 'Allan diagram – fault-plane juxtaposition (Allan 1989)', 8, 18, th);
+    text(ctx, (narrow ? '' : 'Footwall view along strike · solid = FW tops · dashed = HW tops · ') + ({ juxt: 'coloured by juxtaposition', sgr: 'coloured by SGR', leak: 'coloured by leak risk' })[mode], 8, 34, th.text2);
+
+    // ---- throw profile strip
+    const tMax = Math.max(...A.throws) * 1.15 || 1;
+    const tyOf = t => sy0 + stripH - (t / tMax) * stripH;
+    ctx.strokeStyle = th.grid; ctx.lineWidth = 1;
+    niceTicks(0, u.d(tMax), 3).forEach(t => {
+      const y = tyOf(u.dInv(t));
+      ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke();
+      text(ctx, tickFmt(t), m.l - 6, y + 4, th.text2, 'right');
+    });
+    ctx.fillStyle = th.violet; ctx.globalAlpha = 0.15; ctx.beginPath(); ctx.moveTo(xOf(A.xs[0]), tyOf(0));
+    A.xs.forEach((x, j) => ctx.lineTo(xOf(x), tyOf(A.throws[j]))); ctx.lineTo(xOf(A.xs[A.nx - 1]), tyOf(0)); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = th.violet; ctx.lineWidth = 2; ctx.beginPath();
+    A.xs.forEach((x, j) => (j ? ctx.lineTo(xOf(x), tyOf(A.throws[j])) : ctx.moveTo(xOf(x), tyOf(A.throws[j])))); ctx.stroke();
+    ctx.strokeStyle = th.axis; ctx.strokeRect(m.l + 0.5, sy0 + 0.5, pw, stripH);
+    text(ctx, 'Throw (' + u.dl + ')', m.l + 4, sy0 + 12, th.text2);
+    text(ctx, 'well', xOf(A.L / 2), sy0 - 4, th.text2, 'center');
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = th.text2; ctx.beginPath(); ctx.moveTo(xOf(A.L / 2), sy0); ctx.lineTo(xOf(A.L / 2), my0 + ph); ctx.stroke(); ctx.setLineDash([]);
+
+    // ---- fault-plane image
+    const sc = colorScale(opts.palette, opts.sgrMin, opts.sgrMax, opts.reverse, [p.sgrLeak, p.sgrGood]);
+    const cJ = [null, hexToRgb(th.orange), hexToRgb(th.sand), hexToRgb(th.aqua), hexToRgb(th.neutral2)];
+    const nA = hexToRgb(th.neutral), nB = hexToRgb(th.neutral2);
+    const red = hexToRgb(th.red), green = hexToRgb(th.green), pale = hexToRgb(th.sand);
+    const grad = R.gradient, fwlUsed = p.contact != null ? p.contact : A.predictedFWL;
+    const off = document.createElement('canvas'); off.width = A.nx; off.height = A.nz;
+    const octx = off.getContext('2d'); const img = octx.createImageData(A.nx, A.nz);
+    for (let r = 0; r < A.nz; r++) {
+      const z = A.zTop + r * A.dz;
+      for (let j = 0; j < A.nx; j++) {
+        const idx = r * A.nx + j, q = idx * 4, jx = A.juxt[idx];
+        if (!jx) continue;
+        let c;
+        if (mode === 'juxt') c = cJ[jx];
+        else if (mode === 'sgr') c = opts.ssOnly && jx !== 1 ? (jx === 4 ? nB : nA) : sc(A.sgr[idx]);
+        else {
+          if (jx !== 1) c = jx === 4 ? nB : nA;
+          else if (A.zoneOf[A.fwIdx[idx]] !== R.targetIndex) c = pale;
+          else if (fwlUsed != null && z < fwlUsed) {
+            const pc = FSA.faultPc(A.sgr[idx], FSA.cAt(z, p), p.calibA);
+            c = grad * (fwlUsed - z) + (p.pressureOffset || 0) >= pc ? red : green;
+          } else c = pale;
+        }
+        img.data[q] = c[0]; img.data[q + 1] = c[1]; img.data[q + 2] = c[2]; img.data[q + 3] = 255;
+      }
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, m.l, my0, pw, ph);
+
+    // axes
+    ctx.strokeStyle = th.axis; ctx.lineWidth = 1; ctx.strokeRect(m.l + 0.5, my0 + 0.5, pw, ph);
+    niceTicks(u.d(A.zTop), u.d(A.zBase), 8).forEach(t => text(ctx, tickFmt(t), m.l - 6, yOf(u.dInv(t)) + 4, th.text2, 'right'));
+    niceTicks(0, u.d(A.L), narrow ? 4 : 7).forEach(t => {
+      const x = xOf(u.dInv(t));
+      ctx.beginPath(); ctx.moveTo(x, my0 + ph); ctx.lineTo(x, my0 + ph + 4); ctx.stroke();
+      text(ctx, tickFmt(t), x, my0 + ph + 16, th.text2, 'center');
+    });
+    text(ctx, 'Distance along fault strike (' + u.dl + ')', m.l + pw / 2, my0 + ph + 32, th.text, 'center');
+    ctx.save(); ctx.translate(13, my0 + ph / 2); ctx.rotate(-Math.PI / 2); text(ctx, 'Depth (' + u.dl + ')', 0, 0, th.text, 'center'); ctx.restore();
+
+    // horizons
+    ctx.save(); ctx.beginPath(); ctx.rect(m.l, my0, pw, ph); ctx.clip();
+    const line = (fn, dash, color, w) => {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash); ctx.beginPath();
+      A.xs.forEach((x, j) => (j ? ctx.lineTo(xOf(x), yOf(fn(j))) : ctx.moveTo(xOf(0), yOf(fn(j)))));
+      ctx.lineTo(xOf(A.L), yOf(fn(A.nx - 1))); ctx.stroke(); ctx.setLineDash([]);
+    };
+    R.zones.forEach(zn => {
+      if (zn.overburden || zn.name === 'Whole interval') return;
+      line(j => zn.top + A.relief[j], [], th.surface, 3);
+      line(j => zn.top + A.relief[j], [], th.top, 1.3);
+      line(j => zn.top + A.relief[j] + A.throws[j], [5, 4], th.top, 1.2);
+    });
+    if (p.contact != null) {
+      ctx.strokeStyle = th.contact; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
+      ctx.beginPath(); ctx.moveTo(m.l, yOf(p.contact)); ctx.lineTo(m.l + pw, yOf(p.contact)); ctx.stroke(); ctx.setLineDash([]);
+      text(ctx, (p.hcType === 'oil' ? 'OWC ' : 'GWC ') + fmt(u.d(p.contact), 1), m.l + pw - 4, yOf(p.contact) - 4, th.contact, 'right', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+    }
+    if (A.predictedFWL != null) {
+      ctx.strokeStyle = th.violet; ctx.lineWidth = 2; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(m.l, yOf(A.predictedFWL)); ctx.lineTo(m.l + pw, yOf(A.predictedFWL)); ctx.stroke(); ctx.setLineDash([]);
+      text(ctx, 'Predicted FWL ' + fmt(u.d(A.predictedFWL), 1), m.l + pw - 4, yOf(A.predictedFWL) + 12, th.violet, 'right', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+    }
+    if (A.limiting) {
+      const x = xOf(A.limiting.x), y = yOf(A.limiting.z);
+      ctx.fillStyle = th.surface; ctx.beginPath(); ctx.arc(x, y, 8, 0, 6.283); ctx.fill();
+      ctx.fillStyle = th.red; ctx.beginPath(); ctx.arc(x, y, 6, 0, 6.283); ctx.fill();
+      const lab = 'Leak point · SGR ' + fmt(A.limiting.sgr, 0) + '%';
+      ctx.font = '600 10px Inter, system-ui, sans-serif';
+      const w = ctx.measureText(lab).width, lx = x + 12 + w > m.l + pw ? x - 12 - w : x + 12;
+      ctx.fillStyle = th.surface; ctx.globalAlpha = 0.85; ctx.fillRect(lx - 3, y - 9, w + 6, 14); ctx.globalAlpha = 1;
+      text(ctx, lab, lx, y + 2, th.text, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+    }
+    ctx.restore();
+    // FW top labels (at the well)
+    R.zones.forEach(zn => {
+      if (zn.overburden || zn.name === 'Whole interval') return;
+      const y = yOf(zn.top + A.relief[Math.floor(A.nx / 2)]);
+      if (y < my0 || y > my0 + ph) return;
+      ctx.font = '600 10px Inter, system-ui, sans-serif';
+      const w = ctx.measureText(zn.name).width;
+      ctx.fillStyle = th.surface; ctx.globalAlpha = 0.85; ctx.fillRect(m.l + 3, y - 13, w + 6, 12); ctx.globalAlpha = 1;
+      text(ctx, zn.name, m.l + 6, y - 3, th.text, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+    });
+
+    // legend
+    const ly = H - 26;
+    let lx = m.l;
+    const item = (c, lab) => {
+      ctx.fillStyle = typeof c === 'string' ? c : rgb(c); ctx.fillRect(lx, ly - 9, 12, 10);
+      text(ctx, lab, lx + 16, ly, th.text2); lx += 16 + ctx.measureText(lab).width + 14;
+    };
+    if (mode === 'juxt') { item(th.orange, 'Sand/sand'); item(th.sand, 'FW sand/HW shale'); item(th.aqua, 'FW shale/HW sand'); item(th.neutral2, 'Shale/shale'); }
+    else if (mode === 'leak') { item(th.red, 'Leaks (ΔP ≥ AFPD)'); item(th.green, 'Seals (ΔP < AFPD)'); item(th.sand, 'Sand/sand, other zone or below FWL'); item(th.neutral, 'No sand/sand'); }
+    else {
+      const cbW = Math.min(260, pw - 60);
+      for (let k = 0; k < cbW; k++) { ctx.fillStyle = rgb(sc(opts.sgrMin + (k / cbW) * (opts.sgrMax - opts.sgrMin))); ctx.fillRect(lx + k, ly - 9, 1.5, 10); }
+      text(ctx, opts.sgrMin + '%', lx, ly + 14, th.text2, 'left'); text(ctx, opts.sgrMax + '%', lx + cbW, ly + 14, th.text2, 'right');
+      text(ctx, 'SGR', lx + cbW + 8, ly, th.text, 'left', 'alphabetic', '600 11px Inter, system-ui, sans-serif');
+    }
+
+    return {
+      hit(px, py) {
+        if (px < m.l || px > m.l + pw || py < my0 || py > my0 + ph) return null;
+        const j = Math.min(A.nx - 1, Math.floor(((px - m.l) / pw) * A.nx));
+        const r = Math.round(((py - my0) / ph) * (A.zBase - A.zTop) / A.dz);
+        const idx = r * A.nx + j, jx = A.juxt[idx];
+        const z = A.zTop + r * A.dz;
+        const rows = [['Distance', fmt(u.d(A.xs[j]), 0) + ' ' + u.dl], ['Depth', fmt(u.d(z), 1) + ' ' + u.dl], ['Throw', fmt(u.d(A.throws[j]), 1) + ' ' + u.dl]];
+        if (!jx) return rows.concat([['', 'Outside logged interval']]);
+        const zn = k => (k >= 0 && R.zones[A.zoneOf[k]] ? R.zones[A.zoneOf[k]].name : '—');
+        const names = ['', 'Sand / Sand', 'FW sand / HW shale', 'FW shale / HW sand', 'Shale / Shale'];
+        const pc = FSA.faultPc(A.sgr[idx], FSA.cAt(z, p), p.calibA);
+        return rows.concat([['FW unit', zn(A.fwIdx[idx])], ['HW unit', zn(A.hwIdx[idx])], ['Juxtaposition', names[jx]], ['SGR', fmt(A.sgr[idx], 1) + ' %'], ['Fault Pc', fmt(u.p(pc)) + ' ' + u.pl]]);
+      },
+    };
+  }
+
   /* ======================================================================== */
   /* Generic XY plot (depth on Y when cfg.depth = true)                        */
   /* ======================================================================== */
@@ -519,5 +679,5 @@
     canvas.addEventListener('touchend', () => (tip.hidden = true));
   }
 
-  root.Plots = { PALETTES, colorScale, LIGHT, DARK, currentTheme, drawLog, drawTriangle, drawXY, bindHover, fmt, hexToRgb };
+  root.Plots = { PALETTES, colorScale, LIGHT, DARK, currentTheme, drawLog, drawTriangle, drawAllan, drawXY, bindHover, fmt, hexToRgb };
 })(typeof self !== 'undefined' ? self : this);
