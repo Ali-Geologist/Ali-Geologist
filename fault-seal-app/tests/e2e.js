@@ -43,6 +43,23 @@ const URL = 'http://localhost:8765/index.html';
   await page.selectOption('#alProfile', 'elliptical'); await page.waitForTimeout(800);
   await page.selectOption('#alMode', 'juxt');
 
+  // 3-D block diagram
+  await page.click('.tab[data-tab="block3d"]'); await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, '2f-block3d.png') });
+  const b3 = await page.locator('#c3d').boundingBox();
+  await page.mouse.move(b3.x + b3.width * 0.45, b3.y + b3.height * 0.45); await page.mouse.down();
+  await page.mouse.move(b3.x + b3.width * 0.55, b3.y + b3.height * 0.5, { steps: 4 }); await page.mouse.up();
+  for (const m of ['sgr', 'leak', 'lith', 'juxt']) await page.selectOption('#b3Mode', m);
+  await page.selectOption('#b3Throw', 'allan'); await page.waitForTimeout(300);
+  await page.click('[data-view="fault"]'); await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, '2g-block3d-allan-face.png') });
+  await page.mouse.move(b3.x + b3.width * 0.5, b3.y + b3.height * 0.6);
+  console.log('3D tooltip:', (await page.innerText('#tooltip')).replace(/\n/g, ' ').slice(0, 160));
+  await page.selectOption('#b3Throw', 'constant'); await page.click('[data-view="oblique"]');
+  await page.click('.tab[data-tab="tri"]'); await page.selectOption('#triMode', 'juxt'); await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(out, '2h-triangle-juxt.png') });
+  await page.selectOption('#triMode', 'sgr');
+
   // hover tooltip on triangle
   await page.click('.tab[data-tab="tri"]');
   const box = await page.locator('#cTri').boundingBox();
@@ -104,6 +121,8 @@ const URL = 'http://localhost:8765/index.html';
   await m.screenshot({ path: path.join(out, '7-mobile-triangle.png') });
   await m.click('.tab[data-tab="allan"]'); await m.waitForTimeout(300);
   await m.screenshot({ path: path.join(out, '7b-mobile-allan.png') });
+  await m.click('.tab[data-tab="block3d"]'); await m.waitForTimeout(400);
+  await m.screenshot({ path: path.join(out, '7c-mobile-3d.png') });
   await m.click('#btnMenu'); await m.waitForTimeout(300);
   await m.screenshot({ path: path.join(out, '8-mobile-inputs.png') });
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -121,6 +140,8 @@ const URL = 'http://localhost:8765/index.html';
   console.log('Tight-carb SS bar:', (await page.innerText('#juxtBars')).split('\n').slice(0, 3).join(' '));
   await page.click('.tab[data-tab="tri"]'); await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(out, '12-carb-triangle.png') });
+  await page.click('.tab[data-tab="block3d"]'); await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, '13-carb-3d.png') });
   await page.click('.tab[data-tab="report"]'); await page.click('#btnReport'); await page.waitForTimeout(600);
   const carbHTML = await page.evaluate(() => document.getElementById('reportFrame').srcdoc);
   require('fs').writeFileSync(path.join(out, 'carbonate_report.html'), carbHTML);

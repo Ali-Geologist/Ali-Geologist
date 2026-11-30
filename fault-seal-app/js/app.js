@@ -13,7 +13,7 @@
     result: null,
     hits: {},
     tab: 'dash',
-    prefs: { palette: 'viridis', reverse: false, sgrMin: 0, sgrMax: 80, ssOnly: false, theme: null },
+    prefs: { triMode: 'sgr', palette: 'viridis', reverse: false, sgrMin: 0, sgrMax: 80, ssOnly: false, theme: null },
   };
 
   /* ---------------- helpers ---------------- */
@@ -147,7 +147,7 @@
     if (to === lastUnit) return;
     const kd = to === 'ft' ? 1 / FSA.FT : FSA.FT;
     const kp = to === 'ft' ? FSA.PSI_PER_BAR : 1 / FSA.PSI_PER_BAR;
-    ['throw', 'maxThrow', 'contact', 'step', 'burialDepth', 'alLength', 'alTip'].forEach(id => { const v = num(id); if (v != null) $(id).value = +(v * kd).toFixed(2); });
+    ['throw', 'maxThrow', 'contact', 'step', 'burialDepth', 'alLength', 'alTip', 'b3Top', 'b3Base'].forEach(id => { const v = num(id); if (v != null) $(id).value = +(v * kd).toFixed(2); });
     const p = num('pOffset'); if (p != null) $('pOffset').value = +(p * kp).toFixed(3);
     state.tops.forEach(t => (t.depth = +(t.depth * kd).toFixed(1)));
     $('alCustom').value = $('alCustom').value.split(/\r?\n/).map(l => { const r = l.split(/[,;\s\t]+/).filter(Boolean).map(Number); return r.length >= 2 && r.every(Number.isFinite) ? +(r[0] * kd).toFixed(1) + ', ' + +(r[1] * kd).toFixed(1) : l; }).join('\n');
@@ -211,6 +211,7 @@
       const tops = state.tops.filter(t => t.name && Number.isFinite(t.depth)).map(t => ({ name: t.name, depth: u.dInv(t.depth) }));
       const t0 = performance.now();
       state.result = FSA.analyze(state.well, tops, readParams());
+      state.model3d = null;
       $('runMsg').textContent = 'Analysis updated in ' + Math.round(performance.now() - t0) + ' ms';
       $('emptyState').hidden = true;
       updateLithStatus();
@@ -259,6 +260,7 @@
     if (name === 'dash') renderDashboard(R, u);
     if (name === 'tri') drawTri();
     if (name === 'allan') drawAllan();
+    if (name === 'block3d') { state.model3d = null; draw3d(); }
     if (name === 'fault') {
       const h = Math.max(460, Math.min(720, window.innerHeight - 200));
       state.hits.cSGR = Plots.drawXY($('cSGR'), Object.assign(Figs.sgrProfile(R, u, th), { height: h }), th);
@@ -289,6 +291,50 @@
     state.hits.cTri = Plots.drawTriangle($('cTri'), R, Object.assign({ units: U(), height: h }, state.prefs), Plots.currentTheme());
   }
 
+  /* ---------------- 3-D block ---------------- */
+  state.view3d = Object.assign({}, Block3D.VIEWS.oblique);
+  function opts3d() {
+    const u = U();
+    const dm = id => { const v = num(id); return v == null ? NaN : u.dInv(v); };
+    return Object.assign({}, state.prefs, {
+      units: u, faultMode: $('b3Mode').value, hwMode: $('b3Hw').value, open: Number($('b3Open').value),
+      throwMode: $('b3Throw').value, dip: Number($('b3Dip').value), height: Number($('b3Height').value),
+      dTop: dm('b3Top'), dBase: dm('b3Base'),
+      heightPx: Math.max(480, Math.min(820, window.innerHeight - 300)),
+    });
+  }
+  function draw3d() {
+    const R = state.result; if (!R || state.tab !== 'block3d') return;
+    const o = opts3d(), th = Plots.currentTheme();
+    if (!state.model3d) state.model3d = Block3D.build(R, o, th);
+    state.hits.c3d = Block3D.render($('c3d'), state.model3d, state.view3d, o, th);
+  }
+  ['b3Mode', 'b3Hw', 'b3Open', 'b3Throw', 'b3Dip', 'b3Height', 'b3Top', 'b3Base'].forEach(id => $(id).addEventListener('input', () => { state.model3d = null; draw3d(); save(); }));
+  document.querySelectorAll('[data-view]').forEach(b => (b.onclick = () => {
+    state.view3d = b.dataset.view === 'fault' ? Block3D.faultView(Number($('b3Dip').value)) : Object.assign({}, Block3D.VIEWS[b.dataset.view]);
+    if (b.dataset.view === 'fault') $('b3Hw').value = 'hidden';
+    else if ($('b3Hw').value === 'hidden') $('b3Hw').value = 'open';
+    state.model3d = null; draw3d();
+  }));
+  (function bind3d() {
+    const c = $('c3d');
+    let drag = null, pinch = null;
+    c.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw: state.view3d.yaw, pitch: state.view3d.pitch, id: e.pointerId }; c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing'; });
+    c.addEventListener('pointermove', e => {
+      if (!drag || pinch) return;
+      state.view3d.yaw = drag.yaw - (e.clientX - drag.x) * 0.5;
+      state.view3d.pitch = Math.max(-10, Math.min(89, drag.pitch + (e.clientY - drag.y) * 0.4));
+      $('tooltip').hidden = true;
+      requestAnimationFrame(draw3d);
+    });
+    const end = () => { drag = null; c.style.cursor = 'grab'; };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    c.addEventListener('wheel', e => { e.preventDefault(); state.view3d.zoom = Math.max(0.4, Math.min(4, (state.view3d.zoom || 1) * (e.deltaY < 0 ? 1.1 : 0.9))); draw3d(); }, { passive: false });
+    c.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: state.view3d.zoom || 1 }; }, { passive: true });
+    c.addEventListener('touchmove', e => { if (pinch && e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); state.view3d.zoom = Math.max(0.4, Math.min(4, pinch.z * d / pinch.d)); requestAnimationFrame(draw3d); } }, { passive: true });
+    c.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+  })();
+
   function drawAllan() {
     const R = state.result; if (!R) return;
     const h = Math.max(560, Math.min(900, window.innerHeight - 220));
@@ -299,7 +345,7 @@
   $('alProfile').addEventListener('change', () => { $('alCustomWrap').hidden = $('alProfile').value !== 'custom'; schedule(); });
   ['alLength', 'alTip', 'alStructure', 'alDip', 'alCustom'].forEach(id => $(id).addEventListener('change', schedule));
 
-  ['cAllan', 'cTri', 'cSGR', 'cDP', 'cHC', 'cSensH', 'cSensS'].forEach(id => Plots.bindHover($(id), () => state.hits[id]));
+  ['c3d', 'cAllan', 'cTri', 'cSGR', 'cDP', 'cHC', 'cSensH', 'cSensS'].forEach(id => Plots.bindHover($(id), () => state.hits[id]));
 
   let rz;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => state.result && draw(state.tab), 150); });
@@ -358,7 +404,7 @@
   function fillPalettes() {
     $('palette').innerHTML = Object.entries(Plots.PALETTES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
     const pr = state.prefs;
-    $('palette').value = pr.palette; $('palReverse').checked = pr.reverse;
+    $('triMode').value = pr.triMode || 'sgr'; $('palette').value = pr.palette; $('palReverse').checked = pr.reverse;
     $('sgrMin').value = pr.sgrMin; $('sgrMax').value = pr.sgrMax; $('ssOnly').checked = pr.ssOnly;
     swatch();
   }
@@ -369,9 +415,9 @@
       ? `linear-gradient(90deg, ${stops[0]} 0 33%, ${stops[1]} 33% 66%, ${stops[2]} 66%)`
       : `linear-gradient(90deg, ${stops.join(',')})`;
   }
-  ['palette', 'palReverse', 'sgrMin', 'sgrMax', 'ssOnly'].forEach(id => $(id).addEventListener('input', () => {
+  ['triMode', 'palette', 'palReverse', 'sgrMin', 'sgrMax', 'ssOnly'].forEach(id => $(id).addEventListener('input', () => {
     const pr = state.prefs;
-    pr.palette = $('palette').value; pr.reverse = $('palReverse').checked; pr.ssOnly = $('ssOnly').checked;
+    pr.triMode = $('triMode').value; pr.palette = $('palette').value; pr.reverse = $('palReverse').checked; pr.ssOnly = $('ssOnly').checked;
     pr.sgrMin = Number($('sgrMin').value) || 0; pr.sgrMax = Math.max(pr.sgrMin + 5, Number($('sgrMax').value) || 80);
     swatch(); drawTri(); save();
   }));
@@ -415,7 +461,7 @@
   }
 
   /* ---------------- project save / open / autosave ---------------- */
-  const FIELDS = ['company', 'field', 'wellName', 'faultName', 'analyst', 'depthUnit', 'fileUnit', 'throw', 'maxThrow', 'hcType', 'rhoHC', 'rhoW', 'pOffset', 'contact', 'grClean', 'grShale', 'vshMethod', 'vshCutoff', 'step', 'burialMode', 'burialDepth', 'calibA', 'calibC', 'sgrLeak', 'sgrGood', 'lithMethod', 'carbRule', 'carbPhiCut', 'pefSandMax', 'pefDoloMax', 'notes', 'alMode', 'alLength', 'alProfile', 'alTip', 'alStructure', 'alDip', 'alCustom'];
+  const FIELDS = ['company', 'field', 'wellName', 'faultName', 'analyst', 'depthUnit', 'fileUnit', 'throw', 'maxThrow', 'hcType', 'rhoHC', 'rhoW', 'pOffset', 'contact', 'grClean', 'grShale', 'vshMethod', 'vshCutoff', 'step', 'burialMode', 'burialDepth', 'calibA', 'calibC', 'sgrLeak', 'sgrGood', 'lithMethod', 'carbRule', 'carbPhiCut', 'pefSandMax', 'pefDoloMax', 'notes', 'b3Mode', 'b3Hw', 'b3Open', 'b3Throw', 'b3Dip', 'b3Height', 'b3Top', 'b3Base', 'alMode', 'alLength', 'alProfile', 'alTip', 'alStructure', 'alDip', 'alCustom'];
   function snapshot() {
     const fields = {}; FIELDS.forEach(id => (fields[id] = $(id).value));
     return { app: 'FaultSeal Pro', version: 1, fields, hasContact: $('hasContact').checked, targetZone: $('targetZone').value, tops: state.tops, well: state.well, prefs: state.prefs };

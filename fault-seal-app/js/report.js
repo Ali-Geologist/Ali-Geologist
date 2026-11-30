@@ -135,6 +135,8 @@
       log: fig((c, s) => Plots.drawLog(c, R, { units: u, vshCutoff: p.vshCutoff }, th, s), 420, 720),
       xplot: Plots.crossplotConfig(R, th) ? fig((c, s) => Plots.drawXY(c, Plots.crossplotConfig(R, th), th, s), 560, 460) : null,
       tri: fig((c, s) => Plots.drawTriangle(c, R, Object.assign({ units: u }, pal), th, s), 760, 720),
+      block: fig((c, s) => { const o = Object.assign({}, pal, { units: u, faultMode: 'juxt', hwMode: 'open', open: 0.6, throwMode: 'constant', dip: 60, height: 1 }); Block3D.render(c, Block3D.build(R, o, th), Block3D.VIEWS.oblique, o, th, s); }, 900, 640),
+      triJ: fig((c, s) => Plots.drawTriangle(c, R, Object.assign({ units: u }, pal, { triMode: 'juxt' }), th, s), 760, 720),
       allanJ: fig((c, s) => Plots.drawAllan(c, R, Object.assign({ units: u }, pal, { mode: 'juxt' }), th, s), 900, 640),
       allanL: fig((c, s) => Plots.drawAllan(c, R, Object.assign({ units: u }, pal, { mode: 'leak' }), th, s), 900, 640),
       sgr: fig((c, s) => Plots.drawXY(c, Figs.sgrProfile(R, u, th), th, s), 380, 620),
@@ -224,6 +226,8 @@ ${figs.xplot ? `<div class="row"><figure style="flex:0 0 55%"><img src="${figs.x
 <h2 class="pb">5. Allan diagram (fault-plane juxtaposition)</h2>
 <p>${allanText(R, u)}</p>
 <figure><img src="${figs.allanJ}" alt="Allan diagram – juxtaposition"><figcaption><b>Figure 3.</b> Allan diagram of the fault plane seen from the footwall, coloured by juxtaposition. Top strip: throw profile along strike. Solid lines: footwall tops; dashed: hanging-wall tops; red dot: controlling leak point.</figcaption></figure>
+<figure><img src="${figs.block}" alt="3-D block diagram"><figcaption><b>Figure 4b.</b> 3-D block diagram of the fault at the well throw (${f(u.d(p.throw), 0)} ${u.dl}). The hanging wall is slid down the fault plane to expose the footwall fault face, coloured by juxtaposition; solid and dashed lines are the footwall and hanging-wall horizon cut-offs, the red dot is the controlling leak point and the blue dashed line the contact.</figcaption></figure>
+<figure><img src="${figs.triJ}" alt="Juxtaposition triangle"><figcaption><b>Figure 4c.</b> Juxtaposition triangle diagram (Knipe 1997): reservoir/reservoir windows in orange, reservoir against seal in yellow/aqua, seal against seal in grey.</figcaption></figure>
 <figure><img src="${figs.allanL}" alt="Allan diagram – leak risk"><figcaption><b>Figure 4.</b> Allan diagram coloured by leak risk for the ${esc(t.zone)}: red where the buoyancy pressure ΔP of the column (FWL ${f(u.d(p.contact != null ? p.contact : (R.allan.predictedFWL || 0)), 1)} ${u.dl}) reaches the fault-rock threshold pressure.</figcaption></figure>
 
 <h2 class="pb">6. Fault seal results at the well</h2>

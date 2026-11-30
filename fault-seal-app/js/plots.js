@@ -307,8 +307,9 @@
     const pw = W - m.l - m.r, ph = H - m.t - m.b;
     const yOf = z => m.t + ((z - g.top) / (g.base - g.top)) * ph;
     const xOf = t => m.l + (t / T.maxThrow) * pw;
-    title(ctx, narrow ? 'Triangle diagram – SGR' : 'Triangle diagram – SGR along the fault (Yielding et al. 1997)', 8, 18, th);
-    text(ctx, narrow ? 'Solid = FW tops · dashed = HW tops' : 'Footwall stratigraphy vs. throw · dashed = hanging-wall tops · ' + (opts.ssOnly ? 'SGR shown on sand–sand windows only' : 'SGR coloured everywhere'), 8, 34, th.text2);
+    const jMode = opts.triMode === 'juxt';
+    title(ctx, jMode ? (narrow ? 'Juxtaposition triangle' : 'Juxtaposition triangle diagram (Knipe 1997)') : narrow ? 'Triangle diagram – SGR' : 'Triangle diagram – SGR along the fault (Yielding et al. 1997)', 8, 18, th);
+    text(ctx, narrow ? 'Solid = FW tops · dashed = HW tops' : 'Footwall stratigraphy vs. throw · dashed = hanging-wall tops · ' + (jMode ? 'coloured by juxtaposition' : opts.ssOnly ? 'SGR on reservoir/reservoir windows only' : 'SGR coloured everywhere'), 8, 34, th.text2);
 
     // heat map via offscreen image
     const sc = colorScale(opts.palette, opts.sgrMin, opts.sgrMax, opts.reverse, [R.params.sgrLeak, R.params.sgrGood]);
@@ -317,13 +318,15 @@
     const octx = off.getContext('2d');
     const img = octx.createImageData(T.nT, T.n);
     const nA = hexToRgb(th.neutral), nB = hexToRgb(th.neutral2);
+    const cJx = [null, hexToRgb(th.orange), hexToRgb(th.sand), hexToRgb(th.aqua), hexToRgb(th.neutral2)];
     for (let i = 0; i < T.n; i++) {
       for (let j = 0; j < T.nT; j++) {
         const idx = i * T.nT + j, p = idx * 4;
         const jx = T.juxt[idx];
         if (!jx) { img.data[p + 3] = 0; continue; }
         let c;
-        if (opts.ssOnly && jx !== 1) c = jx === 4 ? nB : nA;
+        if (jMode) c = cJx[jx];
+        else if (opts.ssOnly && jx !== 1) c = jx === 4 ? nB : nA;
         else c = sc(T.sgr[idx]);
         img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = 255;
       }
@@ -394,7 +397,14 @@
     // colour bar
     const cbY = H - 34, cbX = m.l, cbW = Math.min(pw, 360);
     const pal = PALETTES[opts.palette] || PALETTES.viridis;
-    if (pal.discrete) {
+    if (jMode) {
+      let lx2 = cbX;
+      [[th.orange, 'Reservoir/reservoir'], [th.sand, 'FW res./HW seal'], [th.aqua, 'FW seal/HW res.'], [th.neutral2, 'Seal/seal']].forEach(([c, lab]) => {
+        ctx.fillStyle = c; ctx.fillRect(lx2, cbY, 12, 10);
+        text(ctx, lab, lx2 + 16, cbY + 9, th.text2); lx2 += 16 + ctx.measureText(lab).width + 14;
+      });
+      return triHit();
+    } else if (pal.discrete) {
       const labs = ['Leak  < ' + R.params.sgrLeak + '%', 'Moderate', 'Seal  ≥ ' + R.params.sgrGood + '%'];
       const segW = cbW / 3;
       [5, 30, 60].forEach((v, k) => {
@@ -425,7 +435,8 @@
       ctx.fillStyle = th.neutral2; ctx.fillRect(lx2 + 86, cbY, 12, 10); text(ctx, 'shale/shale', lx2 + 102, cbY + 9, th.text2);
     }
 
-    return {
+    return triHit();
+    function triHit() { return {
       hit(px, py) {
         if (px < m.l || px > m.l + pw || py < m.t || py > m.t + ph) return null;
         const z = g.top + ((py - m.t) / ph) * (g.base - g.top);
@@ -447,7 +458,7 @@
           ['Seal class', FSA.sealClass(sgr, R.params)],
         ];
       },
-    };
+    }; }
   }
 
 

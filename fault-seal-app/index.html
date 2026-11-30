@@ -166,6 +166,7 @@
         <button class="tab active" data-tab="dash">Dashboard</button>
         <button class="tab" data-tab="tri">Triangle plot</button>
         <button class="tab" data-tab="allan">Allan diagram</button>
+        <button class="tab" data-tab="block3d">3-D block</button>
         <button class="tab" data-tab="fault">ΔP &amp; HCCH</button>
         <button class="tab" data-tab="sens">Throw sensitivity</button>
         <button class="tab" data-tab="log">Well log</button>
@@ -204,6 +205,9 @@
 
       <section class="panel" data-panel="tri" hidden>
         <div class="toolbar">
+          <label>Colour by
+            <select id="triMode"><option value="sgr">SGR</option><option value="juxt">Juxtaposition</option></select>
+          </label>
           <label>Colour palette
             <select id="palette"></select>
           </label>
@@ -239,6 +243,35 @@
         </label>
         <div class="canvas-box tall"><canvas id="cAllan"></canvas></div>
         <div class="box" id="allanInfo"></div>
+      </section>
+
+      <section class="panel" data-panel="block3d" hidden>
+        <div class="toolbar">
+          <label>Fault plane colour
+            <select id="b3Mode"><option value="juxt">Juxtaposition</option><option value="sgr">SGR (triangle palette)</option><option value="leak">Leak risk (ΔP vs AFPD)</option><option value="lith">Footwall lithology</option></select>
+          </label>
+          <label>Hanging wall
+            <select id="b3Hw"><option value="open">Pulled away</option><option value="attached">In place</option><option value="hidden">Hidden</option></select>
+          </label>
+          <label>Open <input id="b3Open" type="range" min="0" max="1" step="0.05" value="0.6" /></label>
+          <label>Throw along strike
+            <select id="b3Throw"><option value="constant">Constant (well throw)</option><option value="allan">Allan throw profile</option></select>
+          </label>
+          <label>Fault dip (°) <input id="b3Dip" type="range" min="30" max="85" step="1" value="60" /></label>
+          <label>Height <input id="b3Height" type="range" min="0.5" max="2" step="0.05" value="1" /></label>
+          <label>Window top (<span class="uD">m</span>)<input id="b3Top" type="number" step="any" placeholder="auto" class="mid" /></label>
+          <label>Window base (<span class="uD">m</span>)<input id="b3Base" type="number" step="any" placeholder="auto" class="mid" /></label>
+        </div>
+        <div class="toolbar">
+          <span class="hint">View:</span>
+          <button class="btn small" data-view="oblique">Oblique</button>
+          <button class="btn small" data-view="fault">Face-on to fault</button>
+          <button class="btn small" data-view="front">Cross-section</button>
+          <button class="btn small" data-view="top">Map view</button>
+          <button class="btn small ghost" data-png="c3d">⤓ PNG</button>
+          <span class="hint">Drag to rotate · scroll / pinch to zoom · hover or tap for details</span>
+        </div>
+        <div class="canvas-box tall"><canvas id="c3d" style="touch-action:none;cursor:grab"></canvas></div>
       </section>
 
       <section class="panel" data-panel="fault" hidden>
@@ -288,6 +321,7 @@
   <script src="js/fsa-core.js"></script>
   <script src="js/plots.js"></script>
   <script src="js/figures.js"></script>
+  <script src="js/block3d.js"></script>
   <script src="js/report.js"></script>
   <script src="js/app.js"></script>
 </body>
