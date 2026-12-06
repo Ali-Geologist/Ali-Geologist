@@ -165,23 +165,23 @@
 <title>Fault Seal Report – ${esc(meta.well)}</title>
 <style>
   @page { size: A4; margin: 16mm 14mm; }
-  body { font: 10.5pt/1.5 "Segoe UI", Inter, system-ui, sans-serif; color: #1d2433; background: #fff; margin: 0; padding: 24px; max-width: 900px; margin: auto; }
-  h1 { font-size: 22pt; margin: 0; color: #14366b; } h2 { font-size: 14pt; color: #14366b; border-bottom: 2px solid #14366b; padding-bottom: 3px; margin-top: 26px; }
+  body { font: 10.5pt/1.5 Geist, "Segoe UI", system-ui, sans-serif; color: #18181b; background: #fff; margin: 0; padding: 24px; max-width: 900px; margin: auto; }
+  h1 { font-size: 22pt; margin: 0; color: #0f4f4a; } h2 { font-size: 14pt; color: #0f4f4a; border-bottom: 2px solid #0f4f4a; padding-bottom: 3px; margin-top: 26px; }
   h3 { font-size: 11pt; margin: 14px 0 4px; }
-  .cover { border-left: 6px solid #1f5fbf; padding: 8px 16px; margin-bottom: 18px; background: #f3f6fb; }
-  .cover .sub { color: #5b6474; }
+  .cover { border-left: 6px solid #0f766e; padding: 8px 16px; margin-bottom: 18px; background: #f1f5f4; }
+  .cover .sub { color: #71717a; }
   .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 18px; margin-top: 10px; font-size: 9.5pt; }
-  .meta b { display: block; color: #5b6474; font-weight: 600; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .4px; }
+  .meta b { display: block; color: #71717a; font-weight: 600; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .4px; }
   table { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 8px 0; }
   th, td { border-bottom: 1px solid #dde1e9; padding: 5px 6px; text-align: left; vertical-align: top; }
-  th { background: #f3f6fb; } tr.tg td { background: #eaf1fd; font-weight: 600; }
+  th { background: #f1f5f4; } tr.tg td { background: #e6f2f1; font-weight: 600; }
   figure { margin: 12px 0; page-break-inside: avoid; text-align: center; }
   figure img { max-width: 100%; border: 1px solid #dde1e9; border-radius: 6px; }
-  figcaption { font-size: 9pt; color: #5b6474; margin-top: 4px; text-align: left; }
+  figcaption { font-size: 9pt; color: #71717a; margin-top: 4px; text-align: left; }
   .row { display: flex; gap: 8px; } .row figure { flex: 1; }
   .eq { background: #f7f8fb; border: 1px solid #dde1e9; border-radius: 6px; padding: 8px 12px; font-family: Cambria, Georgia, serif; font-size: 11pt; margin: 6px 0; }
-  .callout { border: 1px solid #1f5fbf; background: #f3f6fb; padding: 10px 14px; border-radius: 6px; }
-  .small { font-size: 8.5pt; color: #5b6474; }
+  .callout { border: 1px solid #0f766e; background: #f1f5f4; padding: 10px 14px; border-radius: 6px; }
+  .small { font-size: 8.5pt; color: #71717a; }
   ul { margin: 6px 0; padding-left: 20px; }
   @media print { body { padding: 0; } h2 { page-break-after: avoid; } .pb { page-break-before: always; } }
 </style></head><body>

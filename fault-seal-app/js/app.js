@@ -13,7 +13,8 @@
     result: null,
     hits: {},
     tab: 'dash',
-    prefs: { triMode: 'sgr', palette: 'viridis', reverse: false, sgrMin: 0, sgrMax: 80, ssOnly: false, theme: null },
+    prefs: { triMode: 'sgr', palette: 'viridis', reverse: false, sgrMin: 0, sgrMax: 80, ssOnly: false, columns: true, theme: null },
+    tx: null,            // throw explorer value (m); null = model throw
   };
 
   /* ---------------- helpers ---------------- */
@@ -27,6 +28,8 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), err ? 5000 : 2600);
   }
 
+  const icon = (name, cls) => `<svg class="ic${cls ? ' ' + cls : ''}"><use href="#i-${name}"/></svg>`;
+
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   /* ---------------- tops table ---------------- */
@@ -37,7 +40,7 @@
       const tr = document.createElement('tr');
       tr.innerHTML = `<td><input value="${esc(t.name)}" data-i="${i}" data-k="name" aria-label="Formation name" /></td>
         <td><input type="number" step="any" value="${t.depth}" data-i="${i}" data-k="depth" aria-label="Top depth" /></td>
-        <td><button class="del" data-del="${i}" title="Remove" aria-label="Remove top">✕</button></td>`;
+        <td><button class="del" data-del="${i}" title="Remove" aria-label="Remove top">${icon('trash-2')}</button></td>`;
       tb.appendChild(tr);
     });
     refreshTargetSelect();
@@ -57,8 +60,8 @@
     schedule();
   });
   $('topsTable').addEventListener('click', e => {
-    if (e.target.dataset.del == null) return;
-    state.tops.splice(+e.target.dataset.del, 1); renderTops(); schedule();
+    const b = e.target.closest('[data-del]'); if (!b) return;
+    state.tops.splice(+b.dataset.del, 1); renderTops(); schedule();
   });
   $('btnAddTop').onclick = () => {
     const last = state.tops[state.tops.length - 1];
@@ -90,7 +93,7 @@
     const w = state.well, u = U(), el = $('wellStatus');
     if (!w) { el.textContent = 'No well loaded.'; el.className = 'status-line'; return; }
     el.className = 'status-line ok';
-    el.textContent = `✓ ${w.name} · ${w.depth.length} samples · ${f(u.d(w.depth[0]), 1)}–${f(u.d(w.depth[w.depth.length - 1]), 1)} ${u.dl} · ${w.format}`;
+    el.textContent = `${w.name} · ${w.depth.length} samples · ${f(u.d(w.depth[0]), 1)}–${f(u.d(w.depth[w.depth.length - 1]), 1)} ${u.dl} · ${w.format}`;
   }
 
   $('fileWell').onchange = e => e.target.files[0] && loadWellFile(e.target.files[0]);
@@ -212,6 +215,7 @@
       const t0 = performance.now();
       state.result = FSA.analyze(state.well, tops, readParams());
       state.model3d = null;
+      state.tx = state.result.params.throw;
       $('runMsg').textContent = 'Analysis updated in ' + Math.round(performance.now() - t0) + ' ms';
       $('emptyState').hidden = true;
       updateLithStatus();
@@ -241,7 +245,7 @@
     }
     const meth = [a.PEF && 'PEF', a.ND && 'density–neutron', a.DS && 'density–sonic'].filter(Boolean);
     el.className = 'status-line ok';
-    el.textContent = '✓ Curves: ' + curves.join(', ') + ' · methods: ' + (meth.join(', ') || 'none') + (I.agreement != null ? ' · methods agree on ' + Math.round(I.agreement * 100) + '% of clean samples' : '');
+    el.textContent = 'Curves: ' + curves.join(', ') + ' · methods: ' + (meth.join(', ') || 'none') + (I.agreement != null ? ' · methods agree on ' + Math.round(I.agreement * 100) + '% of clean samples' : '');
   }
 
   /* ---------------- tabs ---------------- */
@@ -287,9 +291,136 @@
 
   function drawTri() {
     const R = state.result; if (!R) return;
-    const h = Math.max(520, Math.min(860, window.innerHeight - 190));
-    state.hits.cTri = Plots.drawTriangle($('cTri'), R, Object.assign({ units: U(), height: h }, state.prefs), Plots.currentTheme());
+    const h = Math.max(540, Math.min(880, window.innerHeight - 150));
+    if (state.tx == null) state.tx = R.params.throw;
+    state.hits.cTri = Plots.drawTriangle($('cTri'), R, Object.assign({ units: U(), height: h }, state.prefs, { throwLine: state.tx }), Plots.currentTheme());
+    syncExplorer();
   }
+
+  /* ---------------- throw explorer (slider + drag) ---------------- */
+  function syncExplorer() {
+    const R = state.result; if (!R) return;
+    const u = U(), T = R.triangle, sl = $('txRange');
+    const stepD = Math.max(0.1, +u.d(R.grid.step).toFixed(2));
+    sl.min = 0; sl.max = +u.d(T.maxThrow).toFixed(2); sl.step = stepD;
+    sl.value = u.d(state.tx);
+    sl.style.setProperty('--pct', (100 * state.tx / T.maxThrow).toFixed(2) + '%');
+    if (document.activeElement !== $('txValue')) $('txValue').value = +u.d(state.tx).toFixed(1);
+    const ticks = 5;
+    $('txTicks').innerHTML = Array.from({ length: ticks + 1 }, (_, k) => `<span>${f(u.d(T.maxThrow * k / ticks), 0)}</span>`).join('');
+    renderTxStats();
+  }
+
+  function renderTxStats() {
+    const R = state.result, u = U(), p = R.params, t = state.tx;
+    const zn = R.zones[R.targetIndex];
+    let z;
+    try { z = FSA.analyzeZone(R.grid, FSA.alongFault(R.grid, Math.max(t, R.grid.step), p), zn, p); } catch (e) { return; }
+    const b = R.target;
+    const same = Math.abs(t - p.throw) < 1e-6;
+    const delta = (v, v0, d, good, scale) => {
+      if (same || v == null || v0 == null) return '';
+      const dv = (v - v0) * (scale || 1);
+      if (Math.abs(dv) < Math.pow(10, -d) / 2) return '<span class="d eq">±0</span>';
+      const cls = (dv > 0) === good ? 'up' : 'down';
+      return `<span class="d ${cls}">${dv > 0 ? '+' : '−'}${f(Math.abs(dv), d)}</span>`;
+    };
+    const ud = v => (v == null ? null : u.d(v));
+    const up = v => (v == null ? null : u.p(v));
+    const items = [
+      ['Explorer throw', f(u.d(t), 1) + ' ' + u.dl, same ? '<span class="d eq">model</span>' : `<span class="d eq">model ${f(u.d(p.throw), 1)}</span>`],
+      ['Reservoir / reservoir', f(z.juxtaposition.SS * 100, 0) + ' %', delta(z.juxtaposition.SS * 100, b.juxtaposition.SS * 100, 0, false)],
+      ['Min SGR (sand/sand)', z.minSGR == null ? '—' : f(z.minSGR, 1) + ' %', delta(z.minSGR, b.minSGR, 1, true)],
+      ['Predicted HCCH', z.predictedHCCH == null ? '—' : f(u.d(z.predictedHCCH), 0) + ' ' + u.dl + (z.fillsZone ? '+' : ''), delta(ud(z.predictedHCCH), ud(b.predictedHCCH), 0, true)],
+      ['Predicted FWL', z.predictedFWL == null ? 'juxt. sealed' : f(u.d(z.predictedFWL), 1) + ' ' + u.dl, ''],
+    ];
+    if (p.contact != null) items.push(['Seal margin', z.minMargin == null ? '—' : f(u.p(z.minMargin)) + ' ' + u.pl, delta(up(z.minMargin), up(b.minMargin), 2, true)]);
+    $('txStats').innerHTML = items.map(([k, v, d]) => `<div class="tx-stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}${d}</div></div>`).join('')
+      + `<div class="tx-stat"><div class="k">${esc(zn.name)} at this throw</div>${statusBadge(z.status)}</div>`;
+  }
+
+  let txRaf = 0;
+  function setTx(tm) {
+    const R = state.result; if (!R) return;
+    const T = R.triangle;
+    state.tx = Math.max(0, Math.min(T.maxThrow, Math.round(tm / R.grid.step) * R.grid.step));
+    if (!txRaf) txRaf = requestAnimationFrame(() => { txRaf = 0; drawTri(); });
+  }
+  $('txRange').addEventListener('input', e => { stopPlay(); setTx(U().dInv(Number(e.target.value))); });
+  $('txValue').addEventListener('change', e => { const v = Number(e.target.value); if (Number.isFinite(v)) { stopPlay(); setTx(U().dInv(v)); } });
+  $('txReset').onclick = () => { stopPlay(); state.result && setTx(state.result.params.throw); };
+  $('txApply').onclick = () => {
+    const R = state.result; if (!R) return;
+    stopPlay();
+    const u = U();
+    if (state.tx < R.grid.step) { toast('Throw must be greater than zero.', true); return; }
+    if ($('maxThrow').value.trim() === '') $('maxThrow').value = +u.d(R.triangle.maxThrow).toFixed(1);  // keep the triangle axis fixed
+    $('throw').value = +u.d(state.tx).toFixed(1);
+    run(true);
+    toast('Fault throw set to ' + $('throw').value + ' ' + u.dl + ' – all results updated');
+  };
+  let play = null;
+  function stopPlay() {
+    if (!play) return;
+    cancelAnimationFrame(play.raf); play = null;
+    $('txPlay').innerHTML = icon('play') + '<span>Play</span>';
+  }
+  $('txPlay').onclick = () => {
+    const R = state.result; if (!R) return;
+    if (play) { stopPlay(); return; }
+    const T = R.triangle;
+    let t0 = state.tx >= T.maxThrow * 0.98 ? 0 : state.tx;
+    const rate = T.maxThrow / 7000;   // full sweep in 7 s
+    play = { last: performance.now() };
+    $('txPlay').innerHTML = icon('pause') + '<span>Pause</span>';
+    const tick = now => {
+      if (!play) return;
+      t0 += (now - play.last) * rate; play.last = now;
+      if (t0 >= T.maxThrow) { t0 = T.maxThrow; setTx(t0); stopPlay(); return; }
+      setTx(t0);
+      play.raf = requestAnimationFrame(tick);
+    };
+    play.raf = requestAnimationFrame(tick);
+  };
+  (function bindTriDrag() {
+    const c = $('cTri');
+    let drag = null;
+    const where = e => {
+      const r = c.getBoundingClientRect(), hit = state.hits.cTri, gm = hit && hit.geom;
+      if (!gm) return null;
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      if (py < gm.t - 26 || py > gm.t + gm.ph) return null;
+      const cl = gm.cols;
+      if (cl && ((px >= cl.hw && px <= cl.hw + cl.uw) || (cl.vw && px >= cl.vh && px <= cl.vh + cl.vw))) return { mode: 'y', px, py, gm };
+      if (px >= gm.l - 4 && px <= gm.l + gm.pw + 4) return { mode: 'x', px, py, gm };
+      return null;
+    };
+    c.addEventListener('touchstart', e => {
+      const t = e.touches[0], w = t && where(t);
+      if (w && w.mode === 'y') e.preventDefault();      // vertical drag of the hanging wall instead of scrolling
+    }, { passive: false });
+    c.addEventListener('pointerdown', e => {
+      const w = where(e); if (!w || !state.result) return;
+      stopPlay();
+      drag = Object.assign(w, { t0: state.tx, y0: w.py });
+      c.setPointerCapture(e.pointerId);
+      $('tooltip').hidden = true;
+      if (w.mode === 'x') setTx(((w.px - w.gm.l) / w.gm.pw) * w.gm.maxThrow);
+    });
+    c.addEventListener('pointermove', e => {
+      if (!drag) {
+        const w = where(e);
+        c.style.cursor = w ? (w.mode === 'y' ? 'ns-resize' : 'ew-resize') : '';
+        return;
+      }
+      const r = c.getBoundingClientRect(), gm = drag.gm;
+      $('tooltip').hidden = true;
+      if (drag.mode === 'y') setTx(drag.t0 + ((e.clientY - r.top - drag.y0) / gm.ph) * (gm.zBase - gm.zTop));
+      else setTx(((e.clientX - r.left - gm.l) / gm.pw) * gm.maxThrow);
+    });
+    const end = () => { drag = null; };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+  })();
 
   /* ---------------- 3-D block ---------------- */
   state.view3d = Object.assign({}, Block3D.VIEWS.oblique);
@@ -353,8 +484,8 @@
   /* ---------------- dashboard ---------------- */
   function statusBadge(s) {
     const cls = /Leak|cannot/i.test(s) ? 'bad' : /capacity|limited/i.test(s) ? 'warn' : /Seal/i.test(s) ? 'ok' : 'info';
-    const icon = cls === 'bad' ? '✕' : cls === 'warn' ? '!' : cls === 'ok' ? '✓' : 'i';
-    return `<span class="badge ${cls}">${icon} ${esc(s)}</span>`;
+    const ic = cls === 'bad' ? 'circle-x' : cls === 'warn' ? 'triangle-alert' : cls === 'ok' ? 'circle-check' : 'info';
+    return `<span class="badge ${cls}">${icon(ic)}${esc(s)}</span>`;
   }
 
   function renderDashboard(R, u) {
@@ -369,7 +500,7 @@
       ['Fault Pc at leak point', t.limitingPc != null ? f(u.p(t.limitingPc)) + ' ' + u.pl : '—', t.limitingDepth != null ? 'at ' + f(u.d(t.limitingDepth), 1) + ' ' + u.dl : ''],
       ['Seal margin', t.minMargin != null ? f(u.p(t.minMargin)) + ' ' + u.pl : '—', 'AFPD − ΔP (min)'],
     ];
-    $('kpis').innerHTML = kp.map(([k, v, s]) => `<div class="kpi"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
+    $('kpis').innerHTML = kp.map(([k, v, s], i) => `<div class="kpi"><div class="k">${esc(k)}</div><div class="v${i === 0 ? ' txt' : ''}">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
     $('verdict').innerHTML = statusBadge(t.status) + `<div>${Report.verdictText(R, u)}</div>`;
 
     const th = Plots.currentTheme();
@@ -387,7 +518,7 @@
     const rows = R.zoneResults.map((z, i) => {
       if (R.zones[i].overburden) return '';
       const tg = i === R.targetIndex;
-      return `<tr class="${tg ? 'target' : ''}"><td>${tg ? '★ ' : ''}${esc(z.zone)}</td><td>${f(u.d(z.top), 1)}</td><td>${f(u.d(z.base), 1)}</td>
+      return `<tr class="${tg ? 'target' : ''}"><td>${esc(z.zone)}${tg ? ' <span class="hint">(target)</span>' : ''}</td><td>${f(u.d(z.top), 1)}</td><td>${f(u.d(z.base), 1)}</td>
         <td>${Report.lithMix(z)}</td><td>${(z.netToGross * 100).toFixed(0)}%</td><td>${(z.juxtaposition.SS * 100).toFixed(0)}%</td>
         <td>${z.minSGR == null ? '—' : f(z.minSGR, 1) + '%'}</td><td>${z.meanSGR == null ? '—' : f(z.meanSGR, 1) + '%'}</td>
         <td>${z.predictedFWL == null ? '—' : f(u.d(z.predictedFWL), 1)}</td><td>${z.crest == null ? '—' : f(u.d(z.predictedHCCH), 0) + (z.fillsZone ? '+' : '')}</td>
@@ -405,7 +536,7 @@
     $('palette').innerHTML = Object.entries(Plots.PALETTES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
     const pr = state.prefs;
     $('triMode').value = pr.triMode || 'sgr'; $('palette').value = pr.palette; $('palReverse').checked = pr.reverse;
-    $('sgrMin').value = pr.sgrMin; $('sgrMax').value = pr.sgrMax; $('ssOnly').checked = pr.ssOnly;
+    $('sgrMin').value = pr.sgrMin; $('sgrMax').value = pr.sgrMax; $('ssOnly').checked = pr.ssOnly; $('triCols').checked = pr.columns !== false;
     swatch();
   }
   function swatch() {
@@ -415,8 +546,9 @@
       ? `linear-gradient(90deg, ${stops[0]} 0 33%, ${stops[1]} 33% 66%, ${stops[2]} 66%)`
       : `linear-gradient(90deg, ${stops.join(',')})`;
   }
-  ['triMode', 'palette', 'palReverse', 'sgrMin', 'sgrMax', 'ssOnly'].forEach(id => $(id).addEventListener('input', () => {
+  ['triMode', 'palette', 'palReverse', 'sgrMin', 'sgrMax', 'ssOnly', 'triCols'].forEach(id => $(id).addEventListener('input', () => {
     const pr = state.prefs;
+    pr.columns = $('triCols').checked;
     pr.triMode = $('triMode').value; pr.palette = $('palette').value; pr.reverse = $('palReverse').checked; pr.ssOnly = $('ssOnly').checked;
     pr.sgrMin = Number($('sgrMin').value) || 0; pr.sgrMax = Math.max(pr.sgrMin + 5, Number($('sgrMax').value) || 80);
     swatch(); drawTri(); save();

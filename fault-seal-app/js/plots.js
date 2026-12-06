@@ -49,14 +49,14 @@
 
   /* ---------------- Theme ---------------- */
   const LIGHT = {
-    surface: '#ffffff', text: '#1d2433', text2: '#5b6474', grid: '#e6e8ee', axis: '#9aa1ad',
+    surface: '#ffffff', surface2: '#f4f4f5', text: '#18181b', text2: '#71717a', grid: '#ececef', axis: '#a1a1aa', cursor: '#18181b',
     sand: '#e9c46a', shale: '#8a8f99', lime: '#7fb2e5', limeTight: '#3f6fa8', dolo: '#a98bd6', blue: '#257de0', orange: '#f47230', aqua: '#00a889', violet: '#6a4ce2',
-    red: '#d6403a', green: '#2e9e4f', amber: '#f2a600', top: '#3a3f4b', contact: '#257de0', neutral: '#cfd3da', neutral2: '#a9aeb8',
+    red: '#d6403a', green: '#2e9e4f', amber: '#f2a600', top: '#3f3f46', contact: '#257de0', neutral: '#d4d4d8', neutral2: '#a1a1aa',
   };
   const DARK = {
-    surface: '#161b26', text: '#e8ebf1', text2: '#9aa3b2', grid: '#273042', axis: '#5d677a',
+    surface: '#161619', surface2: '#1e1e22', text: '#f4f4f5', text2: '#a1a1aa', grid: '#26262b', axis: '#52525b', cursor: '#f4f4f5',
     sand: '#d9b356', shale: '#7d8492', lime: '#6aa3dc', limeTight: '#3b6aa3', dolo: '#9a7ccf', blue: '#338ced', orange: '#e76624', aqua: '#00a888', violet: '#9887ef',
-    red: '#eb6263', green: '#0aac23', amber: '#d28e05', top: '#c9cfda', contact: '#338ced', neutral: '#3a4253', neutral2: '#596276',
+    red: '#eb6263', green: '#0aac23', amber: '#d28e05', top: '#d4d4d8', contact: '#338ced', neutral: '#3f3f46', neutral2: '#5b5b66',
   };
   function currentTheme() {
     return document.documentElement.getAttribute('data-theme') === 'dark' ? DARK : LIGHT;
@@ -98,12 +98,12 @@
     ctx.fillStyle = color;
     ctx.textAlign = align || 'left';
     ctx.textBaseline = base || 'alphabetic';
-    ctx.font = font || '11px Inter, system-ui, sans-serif';
+    ctx.font = font || '11px Geist, system-ui, sans-serif';
     ctx.fillText(s, x, y);
   }
 
   function title(ctx, s, x, y, th) {
-    text(ctx, s, x, y, th.text, 'left', 'alphabetic', '600 13px Inter, system-ui, sans-serif');
+    text(ctx, s, x, y, th.text, 'left', 'alphabetic', '600 13px Geist, system-ui, sans-serif');
   }
 
   /* ======================================================================== */
@@ -148,7 +148,7 @@
     const yOf = z => m.t + ((z - g.top) / (g.base - g.top)) * (H - m.t - m.b);
     const y0 = m.t, y1 = H - m.b;
     title(ctx, 'Well logs, lithology & formation tops', 8, 18, th);
-    const bold = '600 11px Inter, system-ui, sans-serif';
+    const bold = '600 11px Geist, system-ui, sans-serif';
 
     // depth grid
     ctx.strokeStyle = th.grid; ctx.lineWidth = 1;
@@ -174,8 +174,8 @@
     const header = (x0, name, lo, hi, color, row) => {
       const yy = row ? 60 : 40;
       text(ctx, name, x0 + trackW / 2, yy, color || th.text, 'center', 'alphabetic', bold);
-      text(ctx, String(lo), x0, yy + 9, th.text2, 'left', 'alphabetic', '9px Inter, system-ui, sans-serif');
-      text(ctx, String(hi), x0 + trackW, yy + 9, th.text2, 'right', 'alphabetic', '9px Inter, system-ui, sans-serif');
+      text(ctx, String(lo), x0, yy + 9, th.text2, 'left', 'alphabetic', '9px Geist, system-ui, sans-serif');
+      text(ctx, String(hi), x0 + trackW, yy + 9, th.text2, 'right', 'alphabetic', '9px Geist, system-ui, sans-serif');
     };
     const vline = (x, color) => { ctx.setLineDash([3, 3]); ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); ctx.setLineDash([]); };
 
@@ -202,8 +202,8 @@
         header(x0, 'PEF (b/e)', 0, 10, th.violet);
         const px = v => x0 + (v / 10) * trackW;
         vline(px(R.params.pefSandMax), th.sand); vline(px(R.params.pefDoloMax), th.lime);
-        text(ctx, 'Ss', px(1.0), 68, th.text2, 'center', 'alphabetic', '9px Inter, system-ui, sans-serif');
-        text(ctx, 'Ls', px(6.5), 68, th.text2, 'center', 'alphabetic', '9px Inter, system-ui, sans-serif');
+        text(ctx, 'Ss', px(1.0), 68, th.text2, 'center', 'alphabetic', '9px Geist, system-ui, sans-serif');
+        text(ctx, 'Ls', px(6.5), 68, th.text2, 'center', 'alphabetic', '9px Geist, system-ui, sans-serif');
         curve(L.PEF, x0, 0, 10, th.violet);
       } else if (t === 'DT') {
         header(x0, 'DT (µs/ft)', 140, 40, th.orange);
@@ -277,10 +277,10 @@
       const y = yOf(zn.top);
       ctx.strokeStyle = th.top; ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(xb, y); ctx.stroke();
       if (!noLabels) {
-        ctx.font = '600 10px Inter, system-ui, sans-serif';
+        ctx.font = '600 10px Geist, system-ui, sans-serif';
         const w = ctx.measureText(zn.name).width;
         ctx.fillStyle = th.surface; ctx.globalAlpha = 0.85; ctx.fillRect(xa + 2, y + 1, w + 6, 13); ctx.globalAlpha = 1;
-        text(ctx, zn.name, xa + 5, y + 11, th.text, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+        text(ctx, zn.name, xa + 5, y + 11, th.text, 'left', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
       }
     });
     const c = R.params.contact;
@@ -288,8 +288,139 @@
       const y = yOf(c);
       ctx.strokeStyle = th.contact; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
       ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(xb, y); ctx.stroke(); ctx.setLineDash([]);
-      text(ctx, (R.params.hcType === 'oil' ? 'OWC ' : 'GWC ') + fmt(u.d(c), 1), xb - 4, y - 4, th.contact, 'right', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      text(ctx, (R.params.hcType === 'oil' ? 'OWC ' : 'GWC ') + fmt(u.d(c), 1), xb - 4, y - 4, th.contact, 'right', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     }
+  }
+
+  const triCache = new WeakMap();
+  const FORM_COLORS = {
+    light: ['#9cc3e4', '#e8c27e', '#a7cfa4', '#dea594', '#b9b0dc', '#86c9c2', '#ead889', '#b3bfcd', '#d1ab86', '#9fd0e8'],
+    dark: ['#4f7aa0', '#a5823f', '#5f8c5c', '#9a6153', '#736a9b', '#3f8780', '#a39446', '#6b7787', '#8c6a48', '#4f8ba6'],
+  };
+  function formColor(R, zi, th) {
+    const zn = R.zones[zi];
+    if (!zn || zn.overburden) return th.neutral;
+    const pal = th.surface === LIGHT.surface ? FORM_COLORS.light : FORM_COLORS.dark;
+    const k = R.zones.slice(0, zi).filter(z => !z.overburden).length;
+    return pal[k % pal.length];
+  }
+  function zoneIndexAt(R, z) {
+    for (let k = R.zones.length - 1; k >= 0; k--) if (z >= R.zones[k].top) return k;
+    return 0;
+  }
+  function cJxColors(th) { return [null, th.orange, th.sand, th.aqua, th.neutral2]; }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function colLayout(narrow) {
+    const x0 = narrow ? 56 : 58, uw = narrow ? 30 : 64, jw = narrow ? 9 : 12, vw = narrow ? 0 : 46, gap = 4;
+    const c = { x0, uw, jw, vw, fw: x0, hw: x0 + uw + gap, jx: x0 + 2 * (uw + gap) };
+    c.vf = c.jx + jw + gap; c.vh = c.vf + (vw ? vw + gap : 0);
+    c.end = vw ? c.vh + vw : c.jx + jw;
+    c.dragA = c.hw; c.dragB = c.hw + uw;
+    return c;
+  }
+  /** FW and HW unit columns, juxtaposition strip and Vsh columns. HW columns are shifted down by the throw t. */
+  function drawColumns(ctx, R, c, t, yOf, m, ph, th, cJx) {
+    const g = R.grid, n = g.z.length, k = Math.round(t / g.step);
+    const yTop = m.t, yBot = m.t + ph;
+    const clipY = (a, b) => [Math.max(yTop, a), Math.min(yBot, b)];
+    const font = '600 10px Geist, system-ui, sans-serif';
+    const hdr = [[c.fw, c.uw, 'FW'], [c.hw, c.uw, 'HW'], [c.jx, c.jw, 'Jx']];
+    if (c.vw) hdr.push([c.vf, c.vw, 'Vsh FW'], [c.vh, c.vw, 'Vsh HW']);
+    hdr.forEach(([x, w, s]) => text(ctx, s, x + w / 2, m.t - 8, th.text2, 'center', 'alphabetic', font));
+    // empty hanging-wall area above its shifted top
+    ctx.fillStyle = th.grid;
+    [[c.hw, c.uw], c.vw ? [c.vh, c.vw] : null].forEach(a => { if (a) { const [y1, y2] = clipY(yTop, yOf(g.top + t)); if (y2 > y1) ctx.fillRect(a[0], y1, a[1], y2 - y1); } });
+    // unit columns, one rectangle per zone
+    const unitCol = (x, dz) => R.zones.forEach((zn, zi) => {
+      const [y1, y2] = clipY(yOf(zn.top + dz), yOf(zn.base + dz));
+      if (y2 <= y1) return;
+      ctx.fillStyle = formColor(R, zi, th); ctx.fillRect(x, y1, c.uw, y2 - y1);
+      ctx.strokeStyle = th.surface; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y1 + 0.5); ctx.lineTo(x + c.uw, y1 + 0.5); ctx.stroke();
+      if (y2 - y1 >= 13 && !zn.overburden) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x, y1, c.uw, y2 - y1); ctx.clip();
+        ctx.font = font; let s = zn.name;
+        if (ctx.measureText(s).width > c.uw - 6) {
+          const words = s.replace(/\b(Fm|Formation|Mbr|Member|Gp|Group)\b\.?/gi, '').trim().split(/[\s_-]+/).filter(Boolean);
+          s = words.length > 1 ? words.map(w => /^[A-Z0-9]{1,3}$/.test(w) ? w : w[0].toUpperCase()).join('') : words[0] || s;
+          while (s.length > 3 && ctx.measureText(s).width > c.uw - 6) s = s.slice(0, -1);
+        }
+        text(ctx, s, x + 3, Math.min(y2 - 3, y1 + 12), th.surface === LIGHT.surface ? '#18181b' : '#f4f4f5', 'left', 'alphabetic', font);
+        ctx.restore();
+      }
+    });
+    unitCol(c.fw, 0); unitCol(c.hw, t);
+    // juxtaposition strip at throw t (footwall frame)
+    for (let i = k; i < n; i++) {
+      const fs = g.sand[i], hs = g.sand[i - k];
+      const jx = fs && hs ? 1 : fs ? 2 : hs ? 3 : 4;
+      const y = yOf(g.z[i]), h = Math.max(1, yOf(g.z[i] + g.step) - y + 0.5);
+      ctx.fillStyle = cJx[jx]; ctx.fillRect(c.jx, y, c.jw, h);
+    }
+    // Vsh columns, bars coloured by lithology
+    if (c.vw) {
+      const vcol = (x, dz) => {
+        for (let i = 0; i < n; i++) {
+          const y = yOf(g.z[i] + dz); if (y > yBot || y < yTop - 2) continue;
+          const h = Math.max(1, yOf(g.z[i] + g.step + dz) - y + 0.5);
+          ctx.fillStyle = lithColor(g, i, th);
+          ctx.fillRect(x, y, Math.max(1, g.vsh[i] * c.vw), Math.min(h, yBot - y));
+        }
+        const xc = x + (R.params.vshCutoff || 0.4) * c.vw;
+        ctx.strokeStyle = th.red; ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xc + 0.5, yTop); ctx.lineTo(xc + 0.5, yBot); ctx.stroke(); ctx.globalAlpha = 1;
+      };
+      vcol(c.vf, 0); vcol(c.vh, t);
+    }
+    // tops: FW tops on FW columns, HW tops (shifted by the throw) on HW columns
+    R.zones.forEach(zn => {
+      if (zn.overburden || zn.name === 'Whole interval') return;
+      ctx.strokeStyle = th.top; ctx.lineWidth = 1;
+      const yf = yOf(zn.top);
+      ctx.beginPath(); ctx.moveTo(c.fw, yf); ctx.lineTo(c.fw + c.uw, yf); if (c.vw) { ctx.moveTo(c.vf, yf); ctx.lineTo(c.vf + c.vw, yf); } ctx.stroke();
+      const yh = yOf(zn.top + t);
+      if (yh >= yTop && yh <= yBot) {
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(c.hw, yh); ctx.lineTo(c.hw + c.uw, yh); if (c.vw) { ctx.moveTo(c.vh, yh); ctx.lineTo(c.vh + c.vw, yh); } ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    });
+    ctx.strokeStyle = th.axis; ctx.lineWidth = 1;
+    [[c.fw, c.uw], [c.hw, c.uw], [c.jx, c.jw]].concat(c.vw ? [[c.vf, c.vw], [c.vh, c.vw]] : []).forEach(([x, w]) => ctx.strokeRect(x + 0.5, yTop + 0.5, w - 1, ph));
+    // drag handle on the hanging-wall column
+    const hy = Math.max(yTop + 2, Math.min(yBot - 18, yOf(g.top + t) + 4));
+    const hx = c.hw + c.uw / 2 - 11;
+    ctx.fillStyle = th.cursor || th.text; roundRect(ctx, hx, hy, 22, 14, 4); ctx.fill();
+    ctx.strokeStyle = th.surface; ctx.lineWidth = 1.4;
+    ctx.beginPath(); for (let q = 0; q < 3; q++) { ctx.moveTo(hx + 6, hy + 4 + q * 3); ctx.lineTo(hx + 16, hy + 4 + q * 3); } ctx.stroke();
+  }
+  function colHit(R, c, t, px, zFW, u) {
+    const g = R.grid;
+    const inHW = (px >= c.hw && px <= c.hw + c.uw) || (c.vw && px >= c.vh && px <= c.vh + c.vw);
+    const inJx = px >= c.jx && px <= c.jx + c.jw;
+    const zs = inHW ? zFW - t : zFW;            // stratigraphic depth of the sample under the pointer
+    if (zs < g.top || zs > g.base) return null;
+    const i = Math.max(0, Math.min(g.z.length - 1, Math.round((zs - g.top) / g.step)));
+    const zn = R.zones[zoneIndexAt(R, zs)];
+    const rows = [
+      ['Column', inJx ? 'Juxtaposition at this throw' : inHW ? 'Hanging wall (moved by throw)' : 'Footwall'],
+      ['Throw', fmt(u.d(t), 1) + ' ' + u.dl],
+      ['Unit', zn ? zn.name : '—'],
+      [inHW ? 'HW depth (before faulting)' : 'FW depth', fmt(u.d(zs), 1) + ' ' + u.dl],
+      ['Lithology', lithName(g, i)],
+      ['Vsh', fmt(g.vsh[i], 2)],
+    ];
+    if (inJx) {
+      const j = i - Math.round(t / g.step);
+      if (j >= 0) {
+        const fs = g.sand[i], hs = g.sand[j];
+        rows.push(['Against (HW)', lithName(g, j)]);
+        rows.push(['Juxtaposition', fs && hs ? 'Reservoir / Reservoir' : fs ? 'FW reservoir / HW seal' : hs ? 'FW seal / HW reservoir' : 'Seal / Seal']);
+      }
+    }
+    if (inHW) rows.push(['Tip', 'drag up / down to change the throw']);
+    return rows;
   }
 
   /* ======================================================================== */
@@ -302,8 +433,11 @@
     const ctx = setup(canvas, W, H, size && size.scale);
     ctx.fillStyle = th.surface; ctx.fillRect(0, 0, W, H);
     const g = R.grid, T = R.triangle, u = opts.units;
-    const m = { l: 92, r: 18, t: 70, b: 92 };
     const narrow = W < 620;
+    const tx = opts.throwLine != null && Number.isFinite(opts.throwLine) ? Math.max(0, Math.min(T.maxThrow, opts.throwLine)) : R.params.throw;
+    // Stratigraphic columns (throw explorer): FW units | HW units | juxtaposition | FW Vsh | HW Vsh
+    const cols = opts.columns ? colLayout(narrow) : null;
+    const m = { l: cols ? cols.end + 14 : 92, r: 18, t: 70, b: 92 };
     const pw = W - m.l - m.r, ph = H - m.t - m.b;
     const yOf = z => m.t + ((z - g.top) / (g.base - g.top)) * ph;
     const xOf = t => m.l + (t / T.maxThrow) * pw;
@@ -311,9 +445,13 @@
     title(ctx, jMode ? (narrow ? 'Juxtaposition triangle' : 'Juxtaposition triangle diagram (Knipe 1997)') : narrow ? 'Triangle diagram – SGR' : 'Triangle diagram – SGR along the fault (Yielding et al. 1997)', 8, 18, th);
     text(ctx, narrow ? 'Solid = FW tops · dashed = HW tops' : 'Footwall stratigraphy vs. throw · dashed = hanging-wall tops · ' + (jMode ? 'coloured by juxtaposition' : opts.ssOnly ? 'SGR on reservoir/reservoir windows only' : 'SGR coloured everywhere'), 8, 34, th.text2);
 
-    // heat map via offscreen image
+    // heat map via offscreen image (cached per result + colour settings, so dragging the throw is cheap)
     const sc = colorScale(opts.palette, opts.sgrMin, opts.sgrMax, opts.reverse, [R.params.sgrLeak, R.params.sgrGood]);
-    const off = document.createElement('canvas');
+    const cacheKey = [opts.palette, opts.reverse, opts.sgrMin, opts.sgrMax, opts.ssOnly, opts.triMode, th.surface].join('|');
+    let off = triCache.get(R);
+    if (!off || off.key !== cacheKey) {
+    off = document.createElement('canvas');
+    off.key = cacheKey;
     off.width = T.nT; off.height = T.n;
     const octx = off.getContext('2d');
     const img = octx.createImageData(T.nT, T.n);
@@ -332,18 +470,23 @@
       }
     }
     octx.putImageData(img, 0, 0);
+    triCache.set(R, off);
+    }
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(off, m.l, m.t, pw, ph);
 
-    // lithology column on the left
-    const lx = m.l - 30;
-    for (let i = 0; i < g.z.length; i++) {
-      const y = yOf(g.z[i]), h = Math.max(1, yOf(g.z[i] + g.step) - y + 0.5);
-      ctx.fillStyle = lithColor(g, i, th);
-      ctx.fillRect(lx, y, 22, h);
+    // lithology column on the left, or the full set of stratigraphic columns
+    let lx = m.l - 30;
+    if (cols) { drawColumns(ctx, R, cols, tx, yOf, m, ph, th, cJxColors(th)); lx = cols.x0; }
+    else {
+      for (let i = 0; i < g.z.length; i++) {
+        const y = yOf(g.z[i]), h = Math.max(1, yOf(g.z[i] + g.step) - y + 0.5);
+        ctx.fillStyle = lithColor(g, i, th);
+        ctx.fillRect(lx, y, 22, h);
+      }
+      ctx.strokeStyle = th.axis; ctx.strokeRect(lx + 0.5, m.t + 0.5, 22, ph);
+      text(ctx, 'FW', lx + 11, m.t - 6, th.text2, 'center');
     }
-    ctx.strokeStyle = th.axis; ctx.strokeRect(lx + 0.5, m.t + 0.5, 22, ph);
-    text(ctx, 'FW', lx + 11, m.t - 6, th.text2, 'center');
 
     // axes
     ctx.strokeStyle = th.axis; ctx.lineWidth = 1;
@@ -378,24 +521,35 @@
       ctx.strokeStyle = th.contact; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
       ctx.beginPath(); ctx.moveTo(m.l, yOf(c)); ctx.lineTo(m.l + pw, yOf(c)); ctx.stroke(); ctx.setLineDash([]);
     }
-    // selected throw
-    const xt = xOf(R.params.throw);
-    ctx.strokeStyle = th.surface; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(xt, m.t); ctx.lineTo(xt, m.t + ph); ctx.stroke();
-    ctx.strokeStyle = th.text; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xt, m.t); ctx.lineTo(xt, m.t + ph); ctx.stroke();
+    // model throw (faint) and explorer throw (cursor)
+    if (Math.abs(tx - R.params.throw) > 1e-6) {
+      const xm = xOf(R.params.throw);
+      ctx.strokeStyle = th.text; ctx.globalAlpha = 0.45; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(xm, m.t); ctx.lineTo(xm, m.t + ph); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    const xt = xOf(tx);
+    ctx.strokeStyle = th.surface; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(xt, m.t); ctx.lineTo(xt, m.t + ph); ctx.stroke();
+    ctx.strokeStyle = th.cursor || th.text; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xt, m.t); ctx.lineTo(xt, m.t + ph); ctx.stroke();
     ctx.restore();
-    text(ctx, 'Throw ' + fmt(u.d(R.params.throw), 0) + ' ' + u.dl, xt, m.t - 6, th.text, 'center', 'alphabetic', '600 11px Inter, system-ui, sans-serif');
+    // cursor handle + label
+    const lab = 'Throw ' + fmt(u.d(tx), u.d(tx) < 20 ? 1 : 0) + ' ' + u.dl;
+    ctx.font = '600 11px Geist, system-ui, sans-serif';
+    const lw = ctx.measureText(lab).width + 14;
+    const lxx = Math.max(m.l, Math.min(m.l + pw - lw, xt - lw / 2));
+    ctx.fillStyle = th.cursor || th.text; roundRect(ctx, lxx, m.t - 22, lw, 18, 5); ctx.fill();
+    text(ctx, lab, lxx + lw / 2, m.t - 9, th.surface, 'center', 'alphabetic', '600 11px Geist, system-ui, sans-serif');
     // top labels at the left of plot
     R.zones.forEach(zn => {
       if (zn.overburden || zn.name === 'Whole interval') return;
       const y = yOf(zn.top);
-      ctx.font = '600 10px Inter, system-ui, sans-serif';
+      ctx.font = '600 10px Geist, system-ui, sans-serif';
       const w = ctx.measureText(zn.name).width;
       ctx.fillStyle = th.surface; ctx.globalAlpha = 0.85; ctx.fillRect(m.l + 3, y - 13, w + 6, 12); ctx.globalAlpha = 1;
-      text(ctx, zn.name, m.l + 6, y - 3, th.text, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      text(ctx, zn.name, m.l + 6, y - 3, th.text, 'left', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     });
 
     // colour bar
-    const cbY = H - 34, cbX = m.l, cbW = Math.min(pw, 360);
+    const cbY = H - 34, cbX = m.l, cbW = Math.max(80, Math.min(pw - 44, 360));
     const pal = PALETTES[opts.palette] || PALETTES.viridis;
     if (jMode) {
       let lx2 = cbX;
@@ -428,7 +582,7 @@
         ctx.strokeStyle = th.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, cbY - 3); ctx.lineTo(x, cbY + 13); ctx.stroke();
       });
     }
-    text(ctx, 'SGR', cbX + cbW + 10, cbY + 9, th.text, 'left', 'alphabetic', '600 11px Inter, system-ui, sans-serif');
+    text(ctx, 'SGR', cbX + cbW + 10, cbY + 9, th.text, 'left', 'alphabetic', '600 11px Geist, system-ui, sans-serif');
     if (opts.ssOnly) {
       const lx2 = cbX + cbW + 50;
       ctx.fillStyle = th.neutral; ctx.fillRect(lx2, cbY, 12, 10); text(ctx, 'sand/shale', lx2 + 16, cbY + 9, th.text2);
@@ -437,7 +591,9 @@
 
     return triHit();
     function triHit() { return {
+      geom: { l: m.l, t: m.t, pw, ph, maxThrow: T.maxThrow, zTop: g.top, zBase: g.base, cols, tx },
       hit(px, py) {
+        if (cols && py >= m.t && py <= m.t + ph && px >= cols.x0 && px <= cols.end) return colHit(R, cols, tx, px, (py - m.t) / ph * (g.base - g.top) + g.top, u);
         if (px < m.l || px > m.l + pw || py < m.t || py > m.t + ph) return null;
         const z = g.top + ((py - m.t) / ph) * (g.base - g.top);
         const t = ((px - m.l) / pw) * T.maxThrow;
@@ -559,22 +715,22 @@
     if (p.contact != null) {
       ctx.strokeStyle = th.contact; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
       ctx.beginPath(); ctx.moveTo(m.l, yOf(p.contact)); ctx.lineTo(m.l + pw, yOf(p.contact)); ctx.stroke(); ctx.setLineDash([]);
-      text(ctx, (p.hcType === 'oil' ? 'OWC ' : 'GWC ') + fmt(u.d(p.contact), 1), m.l + pw - 4, yOf(p.contact) - 4, th.contact, 'right', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      text(ctx, (p.hcType === 'oil' ? 'OWC ' : 'GWC ') + fmt(u.d(p.contact), 1), m.l + pw - 4, yOf(p.contact) - 4, th.contact, 'right', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     }
     if (A.predictedFWL != null) {
       ctx.strokeStyle = th.violet; ctx.lineWidth = 2; ctx.setLineDash([2, 3]);
       ctx.beginPath(); ctx.moveTo(m.l, yOf(A.predictedFWL)); ctx.lineTo(m.l + pw, yOf(A.predictedFWL)); ctx.stroke(); ctx.setLineDash([]);
-      text(ctx, 'Predicted FWL ' + fmt(u.d(A.predictedFWL), 1), m.l + pw - 4, yOf(A.predictedFWL) + 12, th.violet, 'right', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      text(ctx, 'Predicted FWL ' + fmt(u.d(A.predictedFWL), 1), m.l + pw - 4, yOf(A.predictedFWL) + 12, th.violet, 'right', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     }
     if (A.limiting) {
       const x = xOf(A.limiting.x), y = yOf(A.limiting.z);
       ctx.fillStyle = th.surface; ctx.beginPath(); ctx.arc(x, y, 8, 0, 6.283); ctx.fill();
       ctx.fillStyle = th.red; ctx.beginPath(); ctx.arc(x, y, 6, 0, 6.283); ctx.fill();
       const lab = 'Leak point · SGR ' + fmt(A.limiting.sgr, 0) + '%';
-      ctx.font = '600 10px Inter, system-ui, sans-serif';
+      ctx.font = '600 10px Geist, system-ui, sans-serif';
       const w = ctx.measureText(lab).width, lx = x + 12 + w > m.l + pw ? x - 12 - w : x + 12;
       ctx.fillStyle = th.surface; ctx.globalAlpha = 0.85; ctx.fillRect(lx - 3, y - 9, w + 6, 14); ctx.globalAlpha = 1;
-      text(ctx, lab, lx, y + 2, th.text, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      text(ctx, lab, lx, y + 2, th.text, 'left', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     }
     ctx.restore();
     // FW top labels (at the well)
@@ -582,10 +738,10 @@
       if (zn.overburden || zn.name === 'Whole interval') return;
       const y = yOf(zn.top + A.relief[Math.floor(A.nx / 2)]);
       if (y < my0 || y > my0 + ph) return;
-      ctx.font = '600 10px Inter, system-ui, sans-serif';
+      ctx.font = '600 10px Geist, system-ui, sans-serif';
       const w = ctx.measureText(zn.name).width;
       ctx.fillStyle = th.surface; ctx.globalAlpha = 0.85; ctx.fillRect(m.l + 3, y - 13, w + 6, 12); ctx.globalAlpha = 1;
-      text(ctx, zn.name, m.l + 6, y - 3, th.text, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      text(ctx, zn.name, m.l + 6, y - 3, th.text, 'left', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     });
 
     // legend
@@ -601,7 +757,7 @@
       const cbW = Math.min(260, pw - 60);
       for (let k = 0; k < cbW; k++) { ctx.fillStyle = rgb(sc(opts.sgrMin + (k / cbW) * (opts.sgrMax - opts.sgrMin))); ctx.fillRect(lx + k, ly - 9, 1.5, 10); }
       text(ctx, opts.sgrMin + '%', lx, ly + 14, th.text2, 'left'); text(ctx, opts.sgrMax + '%', lx + cbW, ly + 14, th.text2, 'right');
-      text(ctx, 'SGR', lx + cbW + 8, ly, th.text, 'left', 'alphabetic', '600 11px Inter, system-ui, sans-serif');
+      text(ctx, 'SGR', lx + cbW + 8, ly, th.text, 'left', 'alphabetic', '600 11px Geist, system-ui, sans-serif');
     }
 
     return {
@@ -644,7 +800,7 @@
       ctx.fillStyle = b.color; ctx.globalAlpha = b.alpha || 0.12;
       const xa = xOf(Math.max(b.from, xmin)), xb = xOf(Math.min(b.to, xmax));
       ctx.fillRect(xa, m.t, xb - xa, ph); ctx.globalAlpha = 1;
-      if (b.label) text(ctx, b.label, (xa + xb) / 2, m.t + ph - 6, th.text2, 'center', 'alphabetic', '10px Inter, system-ui, sans-serif');
+      if (b.label) text(ctx, b.label, (xa + xb) / 2, m.t + ph - 6, th.text2, 'center', 'alphabetic', '10px Geist, system-ui, sans-serif');
     });
 
     // grid + ticks
@@ -670,13 +826,13 @@
       const y = yOf(l.y);
       ctx.strokeStyle = l.color || th.top; ctx.lineWidth = l.width || 1.2; ctx.setLineDash(l.dash || []);
       ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke(); ctx.setLineDash([]);
-      if (l.label) text(ctx, l.label, l.right ? m.l + pw - 4 : m.l + 4, y - 3, l.color || th.text2, l.right ? 'right' : 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      if (l.label) text(ctx, l.label, l.right ? m.l + pw - 4 : m.l + 4, y - 3, l.color || th.text2, l.right ? 'right' : 'left', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     });
     (cfg.vLines || []).forEach(l => {
       const x = xOf(l.x);
       ctx.strokeStyle = l.color || th.axis; ctx.lineWidth = l.width || 1.2; ctx.setLineDash(l.dash || [4, 3]);
       ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, m.t + ph); ctx.stroke(); ctx.setLineDash([]);
-      if (l.label) text(ctx, l.label, x + 3, m.t + 12, l.color || th.text2, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+      if (l.label) text(ctx, l.label, x + 3, m.t + 12, l.color || th.text2, 'left', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
     });
     // series
     cfg.series.forEach(s => {
@@ -722,18 +878,18 @@
       ctx.fillStyle = th.surface; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.283); ctx.fill();
       ctx.fillStyle = mk.color; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.283); ctx.fill();
       if (mk.label) {
-        ctx.font = '600 10px Inter, system-ui, sans-serif';
+        ctx.font = '600 10px Geist, system-ui, sans-serif';
         const w = ctx.measureText(mk.label).width;
         const lxp = x + 10 + w > m.l + pw ? x - 10 - w : x + 10;
         ctx.fillStyle = th.surface; ctx.globalAlpha = 0.85; ctx.fillRect(lxp - 3, y - 9, w + 6, 14); ctx.globalAlpha = 1;
-        text(ctx, mk.label, lxp, y + 2, th.text, 'left', 'alphabetic', '600 10px Inter, system-ui, sans-serif');
+        text(ctx, mk.label, lxp, y + 2, th.text, 'left', 'alphabetic', '600 10px Geist, system-ui, sans-serif');
       }
     });
     ctx.restore();
 
     // legend (left-aligned row under the subtitle)
     const leg = cfg.series.filter(s => s.name);
-    ctx.font = '11px Inter, system-ui, sans-serif';
+    ctx.font = '11px Geist, system-ui, sans-serif';
     const total = leg.reduce((a, s) => a + 32 + ctx.measureText(s.name).width, 0);
     let lxp = m.l, ly = total > W - m.l - m.r ? m.t - 26 : m.t - 12;
     leg.forEach(s => {
@@ -788,5 +944,5 @@
     canvas.addEventListener('touchend', () => (tip.hidden = true));
   }
 
-  root.Plots = { PALETTES, colorScale, LIGHT, DARK, currentTheme, drawLog, drawTriangle, drawAllan, drawXY, crossplotConfig, lithColor, lithName, bindHover, fmt, hexToRgb };
+  root.Plots = { formColor, PALETTES, colorScale, LIGHT, DARK, currentTheme, drawLog, drawTriangle, drawAllan, drawXY, crossplotConfig, lithColor, lithName, bindHover, fmt, hexToRgb };
 })(typeof self !== 'undefined' ? self : this);

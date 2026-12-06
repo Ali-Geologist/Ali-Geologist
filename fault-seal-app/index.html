@@ -3,29 +3,73 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#14366b" />
+  <meta name="theme-color" content="#0f766e" />
   <meta name="description" content="Fault seal analysis: Shale Gouge Ratio triangle diagrams, cross-fault pressure and hydrocarbon column height." />
   <title>FaultSeal Pro</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><!-- Lucide icons (ISC licence) -->
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16" /><path d="M4 12h16" /><path d="M4 19h16" /></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+<symbol id="i-flask-conical" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /><path d="M6.453 15h11.094" /><path d="M8.5 2h7" /></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /><path d="M7 3v4a1 1 0 0 0 1 1h7" /></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></symbol>
+<symbol id="i-layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></symbol>
+<symbol id="i-triangle-right" viewBox="0 0 24 24"><path d="M22 18a2 2 0 0 1-2 2H3c-1.1 0-1.3-.6-.4-1.3L20.4 4.3c.9-.7 1.6-.4 1.6.7Z" /></symbol>
+<symbol id="i-grid-3x3" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" /><path d="M9 3v18" /><path d="M15 3v18" /></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol>
+<symbol id="i-chart-spline" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7" /></symbol>
+<symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></symbol>
+<symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /><rect width="20" height="14" x="2" y="6" rx="2" /></symbol>
+<symbol id="i-file-up" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M12 12v6" /><path d="m15 15-3-3-3 3" /></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></symbol>
+<symbol id="i-droplets" viewBox="0 0 24 24"><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05" /><path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97" /></symbol>
+<symbol id="i-waves" viewBox="0 0 24 24"><path d="M2 12q2.5 2 5 0t5 0 5 0 5 0" /><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0" /><path d="M2 5q2.5 2 5 0t5 0 5 0 5 0" /></symbol>
+<symbol id="i-mountain" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2z" /></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1" /><rect x="5" y="3" width="5" height="18" rx="1" /></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></symbol>
+<symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /><rect x="6" y="14" width="12" height="8" rx="1" /></symbol>
+<symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-grip-horizontal" viewBox="0 0 24 24"><circle cx="12" cy="9" r="1" /><circle cx="19" cy="9" r="1" /><circle cx="5" cy="9" r="1" /><circle cx="12" cy="15" r="1" /><circle cx="19" cy="15" r="1" /><circle cx="5" cy="15" r="1" /></symbol>
+<symbol id="i-image-down" viewBox="0 0 24 24"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21" /><path d="m14 19 3 3v-5.5" /><path d="m17 22 3-3" /><circle cx="9" cy="9" r="2" /></symbol>
+<symbol id="i-move-vertical" viewBox="0 0 24 24"><path d="M12 2v20" /><path d="m8 18 4 4 4-4" /><path d="m8 6 4-4 4 4" /></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol>
+<symbol id="i-circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12" /><path d="m17 8-5-5-5 5" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+</svg>
   <header class="topbar">
-    <button class="icon-btn only-mobile" id="btnMenu" aria-label="Open inputs">☰</button>
+    <button class="icon-btn only-mobile" id="btnMenu" aria-label="Open inputs"><svg class="ic lg"><use href="#i-menu"/></svg></button>
     <div class="brand">
-      <img src="icons/icon.svg" alt="" width="30" height="30" />
+      <img src="icons/icon.svg" alt="" width="32" height="32" />
       <div>
         <div class="brand-name">FaultSeal Pro</div>
-        <div class="brand-sub">SGR · ΔP · Column height</div>
+        <div class="brand-sub">Shale gouge ratio · cross-fault ΔP · column height</div>
       </div>
     </div>
     <div class="topbar-actions">
-      <button class="btn ghost" id="btnDemo" title="Load the synthetic demo well">⚡ Demo data</button>
-      <button class="btn ghost hide-sm" id="btnSaveProject" title="Save project file (.json)">💾 Save</button>
-      <label class="btn ghost hide-sm" title="Open a saved project (.json)">📂 Open<input type="file" id="fileProject" accept=".json,application/json" hidden /></label>
-      <button class="icon-btn" id="btnTheme" aria-label="Toggle dark mode" title="Light / dark">◐</button>
+      <button class="btn ghost" id="btnDemo" title="Load the synthetic demo well"><svg class="ic"><use href="#i-flask-conical"/></svg><span class="lbl">Demo data</span></button>
+      <button class="btn ghost hide-sm" id="btnSaveProject" title="Save project file (.json)"><svg class="ic"><use href="#i-save"/></svg><span class="lbl">Save</span></button>
+      <label class="btn ghost hide-sm" title="Open a saved project (.json)"><svg class="ic"><use href="#i-folder-open"/></svg><span class="lbl">Open</span><input type="file" id="fileProject" accept=".json,application/json" hidden /></label>
+      <button class="icon-btn" id="btnTheme" aria-label="Toggle dark mode" title="Light / dark"><svg class="ic lg ic-moon"><use href="#i-moon"/></svg><svg class="ic lg ic-sun"><use href="#i-sun"/></svg></button>
     </div>
   </header>
 
@@ -33,11 +77,11 @@
     <!-- ======================= INPUT PANEL ======================= -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-head only-mobile">
-        <b>Inputs</b><button class="icon-btn" id="btnCloseMenu" aria-label="Close">✕</button>
+        <b>Inputs</b><button class="icon-btn" id="btnCloseMenu" aria-label="Close"><svg class="ic lg"><use href="#i-x"/></svg></button>
       </div>
 
       <details class="card" open>
-        <summary><span class="step">1</span>Project</summary>
+        <summary><span class="step" title="Step 1"><svg class="ic"><use href="#i-briefcase"/></svg></span>Project</summary>
         <div class="grid2">
           <label>Company<input id="company" value="El Wastani Petroleum Company" /></label>
           <label>Field / Area<input id="field" placeholder="e.g. Wastani field" /></label>
@@ -51,9 +95,9 @@
       </details>
 
       <details class="card" open>
-        <summary><span class="step">2</span>Well data (Depth, GR)</summary>
+        <summary><span class="step" title="Step 2"><svg class="ic"><use href="#i-activity"/></svg></span>Well data (Depth, GR)</summary>
         <div class="drop" id="dropWell">
-          <p><b>Drop LAS / CSV here</b> or</p>
+          <svg class="ic"><use href="#i-file-up"/></svg><p><b>Drop LAS / CSV here</b> or</p>
           <label class="btn small">Browse…<input type="file" id="fileWell" accept=".las,.csv,.txt,.dat" hidden /></label>
           <p class="hint">Needs Depth (DEPT/DEPTH/MD/TVD) and GR. Optional, to tell limestone from sandstone: RHOB, NPHI, PEF, DT – read automatically from the same file.</p>
         </div>
@@ -68,11 +112,11 @@
       </details>
 
       <details class="card" open>
-        <summary><span class="step">3</span>Formation tops</summary>
+        <summary><span class="step" title="Step 3"><svg class="ic"><use href="#i-layers"/></svg></span>Formation tops</summary>
         <table class="tops" id="topsTable"><thead><tr><th>Formation</th><th>Top (<span class="uD">m</span>)</th><th></th></tr></thead><tbody></tbody></table>
         <div class="row-btns">
-          <button class="btn small" id="btnAddTop">+ Add top</button>
-          <label class="btn small ghost">Import CSV<input type="file" id="fileTops" accept=".csv,.txt" hidden /></label>
+          <button class="btn small" id="btnAddTop"><svg class="ic"><use href="#i-plus"/></svg>Add top</button>
+          <label class="btn small ghost"><svg class="ic"><use href="#i-upload"/></svg>Import CSV<input type="file" id="fileTops" accept=".csv,.txt" hidden /></label>
         </div>
         <label>Target reservoir
           <select id="targetZone"><option value="">Auto-select</option></select>
@@ -80,7 +124,7 @@
       </details>
 
       <details class="card" open>
-        <summary><span class="step">4</span>Fault &amp; fluids</summary>
+        <summary><span class="step" title="Step 4"><svg class="ic"><use href="#i-droplets"/></svg></span>Fault &amp; fluids</summary>
         <div class="grid2">
           <label>Fault throw (<span class="uD">m</span>)<input id="throw" type="number" step="any" min="0" value="60" /></label>
           <label>Triangle max throw (<span class="uD">m</span>)<input id="maxThrow" type="number" step="any" min="0" placeholder="auto (2×)" /></label>
@@ -96,7 +140,7 @@
       </details>
 
       <details class="card">
-        <summary><span class="step">5</span>Petrophysics (Vshale)</summary>
+        <summary><span class="step" title="Step 5"><svg class="ic"><use href="#i-waves"/></svg></span>Petrophysics (Vshale)</summary>
         <div class="grid2">
           <label>GR clean (API)<input id="grClean" type="number" step="any" placeholder="auto P5" /></label>
           <label>GR shale (API)<input id="grShale" type="number" step="any" placeholder="auto P95" /></label>
@@ -115,7 +159,7 @@
       </details>
 
       <details class="card" open>
-        <summary><span class="step">6</span>Lithology – sandstone vs limestone</summary>
+        <summary><span class="step" title="Step 6"><svg class="ic"><use href="#i-mountain"/></svg></span>Lithology – sandstone vs limestone</summary>
         <p class="hint">Low-GR rock can be sandstone or carbonate. Density, neutron, PEF and sonic logs separate them.</p>
         <div class="grid2">
           <label class="span2">Method
@@ -142,7 +186,7 @@
       </details>
 
       <details class="card">
-        <summary><span class="step">7</span>Seal calibration</summary>
+        <summary><span class="step" title="Step 7"><svg class="ic"><use href="#i-shield-check"/></svg></span>Seal calibration</summary>
         <p class="hint">log₁₀ AFPD (bar) = SGR / a − C &nbsp;(Yielding 2002; Bretan et al. 2003)</p>
         <div class="grid2">
           <label>Burial depth for C
@@ -156,32 +200,33 @@
         </div>
       </details>
 
-      <button class="btn primary block" id="btnRun">▶ Run fault seal analysis</button>
+      <button class="btn primary block" id="btnRun"><svg class="ic"><use href="#i-play"/></svg>Run fault seal analysis</button>
       <p class="hint center" id="runMsg"></p>
     </aside>
 
     <!-- ======================= RESULTS ======================= -->
     <main class="main">
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="dash">Dashboard</button>
-        <button class="tab" data-tab="tri">Triangle plot</button>
-        <button class="tab" data-tab="allan">Allan diagram</button>
-        <button class="tab" data-tab="block3d">3-D block</button>
-        <button class="tab" data-tab="fault">ΔP &amp; HCCH</button>
-        <button class="tab" data-tab="sens">Throw sensitivity</button>
-        <button class="tab" data-tab="log">Well log</button>
-        <button class="tab" data-tab="report">Report</button>
+      <nav class="tabs" aria-label="Results">
+        <button class="tab active" data-tab="dash"><svg class="ic"><use href="#i-layout-dashboard"/></svg><span>Dashboard</span></button>
+        <button class="tab" data-tab="tri"><svg class="ic"><use href="#i-triangle-right"/></svg><span>Triangle plot</span></button>
+        <button class="tab" data-tab="allan"><svg class="ic"><use href="#i-grid-3x3"/></svg><span>Allan diagram</span></button>
+        <button class="tab" data-tab="block3d"><svg class="ic"><use href="#i-box"/></svg><span>3-D block</span></button>
+        <button class="tab" data-tab="fault"><svg class="ic"><use href="#i-gauge"/></svg><span>ΔP &amp; HCCH</span></button>
+        <button class="tab" data-tab="sens"><svg class="ic"><use href="#i-chart-spline"/></svg><span>Throw sensitivity</span></button>
+        <button class="tab" data-tab="log"><svg class="ic"><use href="#i-activity"/></svg><span>Well log</span></button>
+        <button class="tab" data-tab="report"><svg class="ic"><use href="#i-file-text"/></svg><span>Report</span></button>
       </nav>
 
       <section class="empty" id="emptyState">
-        <img src="icons/icon.svg" alt="" width="72" height="72" />
+        <img src="icons/icon.svg" alt="" width="56" height="56" />
         <h2>Fault seal analysis in three steps</h2>
-        <ol>
-          <li>Load a well (LAS / CSV with Depth &amp; GR) – or press <b>⚡ Demo data</b>.</li>
-          <li>Enter formation tops, fault throw, fluids and (optionally) the water contact.</li>
-          <li>Press <b>Run</b>. Explore the triangle plot, ΔP and column height, then build the report.</li>
+        <p>Shale gouge ratio after Yielding et al. (1997), fault-rock threshold pressure after Yielding (2002) and Bretan et al. (2003).</p>
+        <ol class="empty-steps">
+          <li><span class="step"><svg class="ic"><use href="#i-file-up"/></svg></span><div><b>Load a well</b>LAS or CSV with depth and gamma ray. Density, neutron, PEF and sonic are optional, to separate limestone from sandstone.</div></li>
+          <li><span class="step"><svg class="ic"><use href="#i-layers"/></svg></span><div><b>Describe the fault</b>Formation tops, fault throw, fluid densities and the water contact if you have one.</div></li>
+          <li><span class="step"><svg class="ic"><use href="#i-play"/></svg></span><div><b>Run and explore</b>Drag the throw on the triangle plot, inspect the Allan diagram and 3-D block, then build the report.</div></li>
         </ol>
-        <button class="btn primary" id="btnDemo2">⚡ Try it with demo data</button>
+        <button class="btn primary" id="btnDemo2"><svg class="ic"><use href="#i-flask-conical"/></svg>Try it with demo data</button>
       </section>
 
       <section class="panel" data-panel="dash" hidden>
@@ -198,7 +243,7 @@
           </div>
         </div>
         <div class="box">
-          <h3>Results by formation <span class="hint">(each zone screened as a potential reservoir; ★ = target)</span></h3>
+          <h3>Results by formation <span class="hint">(each zone screened as a potential reservoir; the target is highlighted)</span></h3>
           <div class="table-wrap"><table class="results" id="zoneTable"></table></div>
         </div>
       </section>
@@ -216,10 +261,24 @@
           <label>SGR max %<input id="sgrMax" type="number" value="80" step="5" class="narrow" /></label>
           <label class="check"><input type="checkbox" id="ssOnly" /> Reservoir–reservoir only</label>
           <div class="swatch" id="palSwatch" aria-hidden="true"></div>
-          <button class="btn small ghost" data-png="cTri">⤓ PNG</button>
+          <label class="check"><input type="checkbox" id="triCols" checked /> Stratigraphic columns</label>
+          <button class="btn small ghost" data-png="cTri" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg>PNG</button>
         </div>
-        <div class="canvas-box tall"><canvas id="cTri"></canvas></div>
-        <p class="hint">Each pixel is a point on the fault: its footwall depth (y) and the throw (x). The colour is the Shale Gouge Ratio of the beds that have slipped past it. Solid lines = footwall tops, dashed = the same tops in the hanging wall. The black vertical line is the current throw; hover or tap for values.</p>
+        <div class="explorer" id="explorer">
+          <p class="tx-label"><svg class="ic"><use href="#i-move-vertical"/></svg>Throw explorer</p>
+          <div class="tx-slider"><input type="range" id="txRange" min="0" max="120" step="0.5" value="60" aria-label="Fault throw" /></div>
+          <div class="tx-value"><input type="number" id="txValue" step="any" min="0" aria-label="Fault throw value" /><span class="u uD">m</span></div>
+          <div class="tx-actions">
+            <button class="btn small" id="txPlay" title="Animate the throw from zero to the maximum"><svg class="ic"><use href="#i-play"/></svg><span>Play</span></button>
+            <button class="btn small ghost" id="txReset" title="Back to the model throw"><svg class="ic"><use href="#i-rotate-ccw"/></svg>Reset</button>
+            <button class="btn small primary" id="txApply" title="Use this throw for the whole analysis"><svg class="ic"><use href="#i-check"/></svg>Apply to model</button>
+          </div>
+          <div class="tx-ticks" id="txTicks"></div>
+          <div class="tx-stats" id="txStats"></div>
+          <p class="hint tx-note">Drag the slider, drag the <b>hanging-wall columns</b> up or down, or drag on the triangle. The hanging wall slides past the footwall and the triangle cursor, juxtaposition strip and numbers update live. Press <b>Apply to model</b> to rerun every tab with the new throw.</p>
+        </div>
+        <div class="canvas-box tall"><canvas id="cTri" style="touch-action:pan-y"></canvas></div>
+        <p class="hint">Each pixel is a point on the fault: its footwall depth (y) and the throw (x). The colour is the Shale Gouge Ratio of the beds that have slipped past it. Solid lines = footwall tops, dashed = the same tops in the hanging wall. The vertical cursor is the explorer throw; hover or tap for values.</p>
       </section>
 
       <section class="panel" data-panel="allan" hidden>
@@ -236,7 +295,7 @@
             <select id="alStructure"><option value="dome">Dome / 4-way (crest at well)</option><option value="tilted">Tilted (deepens along strike)</option><option value="flat">Flat</option></select>
           </label>
           <label>Along-strike dip (°)<input id="alDip" type="number" step="0.1" min="0" max="45" value="2" class="narrow" /></label>
-          <button class="btn small ghost" data-png="cAllan">⤓ PNG</button>
+          <button class="btn small ghost" data-png="cAllan" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg>PNG</button>
         </div>
         <label class="notes" id="alCustomWrap" hidden>Custom throw profile – one "distance, throw" pair per line (<span class="uD">m</span>), distance measured from the left fault tip
           <textarea id="alCustom" rows="3" placeholder="0, 5&#10;800, 40&#10;1500, 60&#10;2300, 35&#10;3000, 0"></textarea>
@@ -263,12 +322,12 @@
           <label>Window base (<span class="uD">m</span>)<input id="b3Base" type="number" step="any" placeholder="auto" class="mid" /></label>
         </div>
         <div class="toolbar">
-          <span class="hint">View:</span>
+          <span class="hint">View</span>
           <button class="btn small" data-view="oblique">Oblique</button>
           <button class="btn small" data-view="fault">Face-on to fault</button>
           <button class="btn small" data-view="front">Cross-section</button>
           <button class="btn small" data-view="top">Map view</button>
-          <button class="btn small ghost" data-png="c3d">⤓ PNG</button>
+          <button class="btn small ghost" data-png="c3d" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg>PNG</button>
           <span class="hint">Drag to rotate · scroll / pinch to zoom · hover or tap for details</span>
         </div>
         <div class="canvas-box tall"><canvas id="c3d" style="touch-action:none;cursor:grab"></canvas></div>
@@ -276,26 +335,26 @@
 
       <section class="panel" data-panel="fault" hidden>
         <div class="three-col">
-          <div class="canvas-box"><canvas id="cSGR"></canvas><button class="btn small ghost png" data-png="cSGR">⤓</button></div>
-          <div class="canvas-box"><canvas id="cDP"></canvas><button class="btn small ghost png" data-png="cDP">⤓</button></div>
-          <div class="canvas-box"><canvas id="cHC"></canvas><button class="btn small ghost png" data-png="cHC">⤓</button></div>
+          <div class="canvas-box"><canvas id="cSGR"></canvas><button class="btn small ghost png" data-png="cSGR" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg></button></div>
+          <div class="canvas-box"><canvas id="cDP"></canvas><button class="btn small ghost png" data-png="cDP" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg></button></div>
+          <div class="canvas-box"><canvas id="cHC"></canvas><button class="btn small ghost png" data-png="cHC" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg></button></div>
         </div>
         <div class="box" id="faultExplain"></div>
       </section>
 
       <section class="panel" data-panel="sens" hidden>
         <div class="two-col">
-          <div class="canvas-box"><canvas id="cSensH"></canvas><button class="btn small ghost png" data-png="cSensH">⤓</button></div>
-          <div class="canvas-box"><canvas id="cSensS"></canvas><button class="btn small ghost png" data-png="cSensS">⤓</button></div>
+          <div class="canvas-box"><canvas id="cSensH"></canvas><button class="btn small ghost png" data-png="cSensH" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg></button></div>
+          <div class="canvas-box"><canvas id="cSensS"></canvas><button class="btn small ghost png" data-png="cSensS" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg></button></div>
         </div>
         <p class="hint">How the predicted column height and the weakest sand-on-sand SGR of the target reservoir change if the fault throw is different (e.g. along strike toward the fault tips).</p>
       </section>
 
       <section class="panel" data-panel="log" hidden>
         <div class="log-row">
-          <div class="canvas-box tall"><canvas id="cLog"></canvas><button class="btn small ghost png" data-png="cLog">⤓</button></div>
+          <div class="canvas-box tall"><canvas id="cLog"></canvas><button class="btn small ghost png" data-png="cLog" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg></button></div>
           <div>
-            <div class="canvas-box" id="xplotBox"><canvas id="cXplot"></canvas><button class="btn small ghost png" data-png="cXplot">⤓</button></div>
+            <div class="canvas-box" id="xplotBox"><canvas id="cXplot"></canvas><button class="btn small ghost png" data-png="cXplot" title="Save as PNG"><svg class="ic"><use href="#i-image-down"/></svg></button></div>
             <div class="box" id="lithSummary"></div>
           </div>
         </div>
@@ -303,9 +362,9 @@
 
       <section class="panel" data-panel="report" hidden>
         <div class="toolbar">
-          <button class="btn primary small" id="btnReport">↻ Build report</button>
-          <button class="btn small" id="btnPrint">🖨 Print / Save PDF</button>
-          <button class="btn small ghost" id="btnDlReport">⤓ Download HTML</button>
+          <button class="btn primary small" id="btnReport"><svg class="ic"><use href="#i-refresh-cw"/></svg>Build report</button>
+          <button class="btn small" id="btnPrint"><svg class="ic"><use href="#i-printer"/></svg>Print / Save PDF</button>
+          <button class="btn small ghost" id="btnDlReport"><svg class="ic"><use href="#i-download"/></svg>Download HTML</button>
         </div>
         <label class="notes">Geologist's notes (added to the report)
           <textarea id="notes" rows="3" placeholder="e.g. Fault plane mapped on 3D seismic; throw from well correlation; pressure data from MDT…"></textarea>

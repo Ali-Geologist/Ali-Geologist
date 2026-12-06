@@ -1,9 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#14366b"/>
-  <path d="M8 18h22l-4 10H8z" fill="#e9c46a"/>
-  <path d="M8 32h16l-4 10H8z" fill="#e9c46a"/>
-  <path d="M38 26h18v10H34z" fill="#e9c46a"/>
-  <path d="M30 40h26v10H26z" fill="#e9c46a"/>
-  <path d="M34 8 22 58" stroke="#f47230" stroke-width="4" stroke-linecap="round"/>
-  <path d="M8 28h18M8 42h12M34 36h22M26 50h30" stroke="#8a8f99" stroke-width="2"/>
+  <rect width="64" height="64" rx="14" fill="#18181b"/>
+  <!-- footwall beds (left) and hanging-wall beds dropped by the throw (right) -->
+  <path d="M10 15h22.4l-1.9 8H10z" fill="#e9c46a"/>
+  <path d="M10 29h19.1l-1.9 8H10z" fill="#71717a"/>
+  <path d="M10 43h15.8l-1.9 8H10z" fill="#e9c46a"/>
+  <path d="M35.3 23H54v8H33.4z" fill="#e9c46a"/>
+  <path d="M32 37h22v8H30.1z" fill="#71717a"/>
+  <path d="M28.7 51H54v4H27.8z" fill="#e9c46a"/>
+  <!-- fault plane -->
+  <path d="M35.6 9 26.4 55" stroke="#2da89a" stroke-width="3.2" stroke-linecap="round"/>
 </svg>

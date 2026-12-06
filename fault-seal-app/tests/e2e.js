@@ -27,6 +27,27 @@ const URL = 'http://localhost:8765/index.html';
     await page.screenshot({ path: path.join(out, file + '.png'), fullPage: true });
   }
   // Allan diagram
+  // Throw explorer: drag the hanging-wall column, use the slider, apply to the model
+  await page.click('.tab[data-tab="tri"]'); await page.waitForTimeout(300);
+  const tb = await page.locator('#cTri').boundingBox();
+  const tg = await page.evaluate(() => FaultSealApp.state.hits.cTri.geom);
+  const hx = tb.x + tg.cols.hw + tg.cols.uw / 2, hy = tb.y + tg.t + 250;
+  await page.mouse.move(hx, hy); await page.mouse.down(); await page.mouse.move(hx, hy - 20, { steps: 4 }); await page.mouse.up();
+  const txDrag = await page.evaluate(() => FaultSealApp.state.tx);
+  if (!(txDrag < 60)) throw new Error('Dragging the HW column up should reduce the throw, got ' + txDrag);
+  await page.evaluate(() => { const r = document.getElementById('txRange'); r.value = 30; r.dispatchEvent(new Event('input')); });
+  await page.waitForTimeout(150);
+  const stats = (await page.innerText('#txStats')).replace(/\n/g, ' | ');
+  console.log('Explorer after drag:', txDrag, '| slider 30 m:', stats);
+  if (!/30\.0 m/.test(stats)) throw new Error('Explorer read-out did not follow the slider');
+  await page.screenshot({ path: path.join(out, '2i-throw-explorer.png') });
+  await page.click('#txApply'); await page.waitForTimeout(300);
+  const applied = await page.evaluate(() => FaultSealApp.state.result.params.throw);
+  if (Math.abs(applied - 30) > 0.01) throw new Error('Apply to model failed: ' + applied);
+  await page.click('#txReset');
+  await page.fill('#throw', '60'); await page.fill('#maxThrow', ''); await page.click('#btnRun'); await page.waitForTimeout(300);
+  console.log('Explorer apply OK; model throw restored to', await page.evaluate(() => FaultSealApp.state.result.params.throw));
+
   await page.click('.tab[data-tab="allan"]'); await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, '2c-allan-juxt.png'), fullPage: true });
   await page.selectOption('#alMode', 'leak'); await page.waitForTimeout(200);

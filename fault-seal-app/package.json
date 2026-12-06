@@ -7,7 +7,7 @@
     "start": "python3 -m http.server 8765",
     "test": "node --test tests/core.test.js",
     "e2e": "node tests/e2e.js",
-    "build:www": "rm -rf www && mkdir www && cp -r index.html manifest.webmanifest sw.js css js icons data www/",
+    "build:www": "rm -rf www && mkdir www && cp -r index.html manifest.webmanifest sw.js css js icons fonts data www/",
     "cap:android": "npm run build:www && npx cap add android && npx cap sync android && npx cap open android",
     "cap:ios": "npm run build:www && npx cap add ios && npx cap sync ios && npx cap open ios"
   },

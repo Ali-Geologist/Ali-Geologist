@@ -324,7 +324,7 @@
         const q = P([edgeX, -WF, lb.Z]);
         if (Math.abs(q[1] - lastY) < 13) return;          // avoid overlapping names of close tops
         lastY = q[1];
-        ctx.font = '600 10px Inter, system-ui, sans-serif';
+        ctx.font = '600 10px Geist, system-ui, sans-serif';
         const w = ctx.measureText(lb.name).width;
         if (q[0] - 6 - w < 4) label(ctx, lb.name, q[0] + 44, q[1] - 3, th);   // no room on the left: put it on the face
         else label(ctx, lb.name, q[0] - 6, q[1] - 3, th, false, 'right');
@@ -335,7 +335,7 @@
       ticks.forEach(t => {
         const d = u.dInv(t), Z = -(d - M.dTop) * (M.Hz / (M.dBase - M.dTop));
         const q = P([edgeX, -WF, Z]);
-        ctx.font = '10px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
+        ctx.font = '10px Geist, system-ui, sans-serif'; ctx.textAlign = 'left';
         const s = '– ' + Math.round(t), w = ctx.measureText(s).width;
         ctx.fillStyle = th.surface; ctx.globalAlpha = 0.8; ctx.fillRect(q[0] + 2, q[1] - 6, w + 4, 12); ctx.globalAlpha = 1;
         ctx.fillStyle = th.text2; ctx.fillText(s, q[0] + 3, q[1] + 3);
@@ -343,9 +343,9 @@
     }
 
     // titles & legend
-    ctx.textAlign = 'left'; ctx.fillStyle = th.text; ctx.font = '600 13px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.fillStyle = th.text; ctx.font = '600 13px Geist, system-ui, sans-serif';
     ctx.fillText(W < 560 ? '3-D fault block' : '3-D block diagram – fault seal', 8, 18);
-    ctx.fillStyle = th.text2; ctx.font = '11px Inter, system-ui, sans-serif';
+    ctx.fillStyle = th.text2; ctx.font = '11px Geist, system-ui, sans-serif';
     ctx.fillText(`Window ${Pl.fmt(o.units.d(M.dTop), 0)}–${Pl.fmt(o.units.d(M.dBase), 0)} ${o.units.dl} · VE ×${Pl.fmt(M.ve, 1)} · ${M.useAllan ? 'Allan throw profile' : 'constant throw ' + Pl.fmt(o.units.d(M.maxT), 0) + ' ' + o.units.dl}`, 8, 34);
     drawLegend(ctx, o, th, 8, H - 46, W);
     return {
@@ -357,7 +357,7 @@
   }
 
   function label(ctx, s, x, y, th, center, align) {
-    ctx.font = (center ? '700 12px' : '600 10px') + ' Inter, system-ui, sans-serif';
+    ctx.font = (center ? '700 12px' : '600 10px') + ' Geist, system-ui, sans-serif';
     const w = ctx.measureText(s).width;
     const lx = center ? x - w / 2 : align === 'right' ? x - w : x;
     ctx.fillStyle = th.surface; ctx.globalAlpha = 0.82; ctx.fillRect(lx - 4, y - (center ? 11 : 10), w + 8, center ? 16 : 13); ctx.globalAlpha = 1;
@@ -368,24 +368,24 @@
     const Pl = root.Plots;
     let x = x0;
     const item = (c, s) => {
-      ctx.font = '11px Inter, system-ui, sans-serif';
+      ctx.font = '11px Geist, system-ui, sans-serif';
       const w = ctx.measureText(s).width;
       if (x + 18 + w > W - 8) { x = x0; y += 16; }
       ctx.fillStyle = typeof c === 'string' ? c : `rgb(${c.join(',')})`; ctx.fillRect(x, y - 9, 12, 10);
       ctx.fillStyle = th.text2; ctx.textAlign = 'left'; ctx.fillText(s, x + 16, y); x += 16 + w + 14;
     };
-    ctx.fillStyle = th.text; ctx.font = '600 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = th.text; ctx.font = '600 11px Geist, system-ui, sans-serif'; ctx.textAlign = 'left';
     ctx.fillText('Blocks:', x, y); x += 50;
     item(th.sand, 'Sandstone'); item(th.lime, 'Porous carbonate'); item(th.limeTight, 'Tight carbonate'); item(th.shale, 'Shale');
     x = x0; y += 18;
-    ctx.fillStyle = th.text; ctx.font = '600 11px Inter, system-ui, sans-serif'; ctx.fillText('Fault plane:', x, y); x += 72;
+    ctx.fillStyle = th.text; ctx.font = '600 11px Geist, system-ui, sans-serif'; ctx.fillText('Fault plane:', x, y); x += 72;
     if (o.faultMode === 'sgr') {
       const sc = Pl.colorScale(o.palette || 'viridis', o.sgrMin ?? 0, o.sgrMax ?? 80, o.reverse, [20, 40]);
       for (let k = 0; k < 160; k++) { const c = sc((o.sgrMin ?? 0) + (k / 160) * ((o.sgrMax ?? 80) - (o.sgrMin ?? 0))); ctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; ctx.fillRect(x + k, y - 9, 1.5, 10); }
-      ctx.fillStyle = th.text2; ctx.font = '11px Inter, system-ui, sans-serif';
+      ctx.fillStyle = th.text2; ctx.font = '11px Geist, system-ui, sans-serif';
       ctx.fillText(`SGR ${o.sgrMin ?? 0}% → ${o.sgrMax ?? 80}%`, x + 168, y);
     } else if (o.faultMode === 'leak') { item(th.red, 'Leaks (ΔP ≥ AFPD)'); item(th.green, 'Seals'); item(th.sand, 'Res/res, other'); item(th.neutral, 'No res/res'); }
-    else if (o.faultMode === 'lith') { ctx.fillStyle = th.text2; ctx.font = '11px Inter, system-ui, sans-serif'; ctx.fillText('footwall lithology', x, y); }
+    else if (o.faultMode === 'lith') { ctx.fillStyle = th.text2; ctx.font = '11px Geist, system-ui, sans-serif'; ctx.fillText('footwall lithology', x, y); }
     else { item(th.orange, 'Reservoir/reservoir'); item(th.sand, 'FW res./HW seal'); item(th.aqua, 'FW seal/HW res.'); item(th.neutral2, 'Seal/seal'); }
     ctx.fillStyle = th.contact; ctx.fillRect(x, y - 5, 14, 2.5); ctx.fillStyle = th.text2; ctx.fillText('contact', x + 18, y);
   }
